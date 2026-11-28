@@ -79,13 +79,9 @@ class Imports:
             self._t.unary(_SERVICE, "AddItems", req, import_pb2.AddImportItemsResponse())
         )
 
-    def get(
-        self, id: str, *, app_id: str | None = None, opts: CallOptions | None = None
-    ) -> import_pb2.Import:
+    def get(self, id: str, opts: CallOptions | None = None) -> import_pb2.Import:
         """Fetch an import by ID (``imp_*``), with its quote, spend and item counts."""
         req = import_pb2.GetImportRequest(id=id)
-        if app_id is not None:
-            req.app_id = app_id
         return _import_of(self._t.unary(_SERVICE, "Get", req, import_pb2.GetImportResponse(), opts))
 
     def list(
@@ -125,7 +121,6 @@ class Imports:
         id: str,
         *,
         max_spend_eur: float | None = None,
-        app_id: str | None = None,
         opts: CallOptions | None = None,
     ) -> import_pb2.Import:
         """Start a ``"draft"`` import.
@@ -139,8 +134,6 @@ class Imports:
         req = import_pb2.StartImportRequest(id=id)
         if max_spend_eur is not None:
             req.max_spend_eur = max_spend_eur
-        if app_id is not None:
-            req.app_id = app_id
         return _import_of(
             self._t.unary(_SERVICE, "Start", req, import_pb2.StartImportResponse(), opts)
         )
@@ -157,23 +150,17 @@ class Imports:
         req = fill_from_dict(import_pb2.UpdateImportRequest(), kwargs)
         return _import_of(self._t.unary(_SERVICE, "Update", req, import_pb2.UpdateImportResponse()))
 
-    def pause(
-        self, id: str, *, app_id: str | None = None, opts: CallOptions | None = None
-    ) -> import_pb2.Import:
+    def pause(self, id: str, opts: CallOptions | None = None) -> import_pb2.Import:
         """Pause a ``"running"`` import (``pause_reason`` ``"manual"``).
 
         Items already dispatched keep encoding; no new items are dispatched.
         """
         req = import_pb2.PauseImportRequest(id=id)
-        if app_id is not None:
-            req.app_id = app_id
         return _import_of(
             self._t.unary(_SERVICE, "Pause", req, import_pb2.PauseImportResponse(), opts)
         )
 
-    def resume(
-        self, id: str, *, app_id: str | None = None, opts: CallOptions | None = None
-    ) -> import_pb2.Import:
+    def resume(self, id: str, opts: CallOptions | None = None) -> import_pb2.Import:
         """Resume a ``"paused"`` import, whatever paused it.
 
         If the cause is still there (the cap is still too low, the app spend
@@ -181,15 +168,11 @@ class Imports:
         on the next dispatch.
         """
         req = import_pb2.ResumeImportRequest(id=id)
-        if app_id is not None:
-            req.app_id = app_id
         return _import_of(
             self._t.unary(_SERVICE, "Resume", req, import_pb2.ResumeImportResponse(), opts)
         )
 
-    def cancel(
-        self, id: str, *, app_id: str | None = None, opts: CallOptions | None = None
-    ) -> import_pb2.Import:
+    def cancel(self, id: str, opts: CallOptions | None = None) -> import_pb2.Import:
         """Cancel a ``"draft"``, ``"running"`` or ``"paused"`` import.
 
         Items not yet dispatched become ``"canceled"``. Videos already being
@@ -198,8 +181,6 @@ class Imports:
         or already canceled import.
         """
         req = import_pb2.CancelImportRequest(id=id)
-        if app_id is not None:
-            req.app_id = app_id
         return _import_of(
             self._t.unary(_SERVICE, "Cancel", req, import_pb2.CancelImportResponse(), opts)
         )

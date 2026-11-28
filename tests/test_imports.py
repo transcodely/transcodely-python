@@ -170,10 +170,10 @@ def test_create_sends_snake_case_items_and_lowercase_enums() -> None:
 
 def test_response_decodes_pause_reason_and_counts() -> None:
     rec = Recorder({"Get": {"import": _IMPORT_JSON}})
-    imp = _client(rec).imports.get("imp_a1b2c3d4e5f6", app_id="app_k1l2m3n4o5")
+    imp = _client(rec).imports.get("imp_a1b2c3d4e5f6")
 
     assert rec.requests[0].url.path == _SVC + "Get"
-    assert rec.body() == {"id": "imp_a1b2c3d4e5f6", "app_id": "app_k1l2m3n4o5"}
+    assert rec.body() == {"id": "imp_a1b2c3d4e5f6"}
     # Reads carry no Idempotency-Key.
     assert "idempotency-key" not in rec.requests[0].headers
     assert imp.status == import_pb2.IMPORT_STATUS_PAUSED
@@ -214,12 +214,7 @@ def test_add_items_sends_id_and_items() -> None:
         ),
         ("start", "Start", {}, {"id": "imp_a1b2c3d4e5f6"}),
         ("pause", "Pause", {}, {"id": "imp_a1b2c3d4e5f6"}),
-        (
-            "resume",
-            "Resume",
-            {"app_id": "app_k1l2m3n4o5"},
-            {"id": "imp_a1b2c3d4e5f6", "app_id": "app_k1l2m3n4o5"},
-        ),
+        ("resume", "Resume", {}, {"id": "imp_a1b2c3d4e5f6"}),
         ("cancel", "Cancel", {}, {"id": "imp_a1b2c3d4e5f6"}),
     ],
 )
@@ -323,6 +318,16 @@ def test_list_items_decodes_items_and_pages() -> None:
     assert failed.warnings[0].code == "text_tracks_not_ingested"
     assert skipped.status == import_pb2.IMPORT_ITEM_STATUS_SKIPPED
     assert skipped.duplicate_of_item_id == "imi_a1b2c3d4e5f6g7"
+
+
+def test_id_only_methods_take_no_app_id() -> None:
+    # Same shape as jobs.get / jobs.cancel: the API key's app is used.
+    import inspect
+
+    for name in ("get", "pause", "resume", "cancel", "start"):
+        params = inspect.signature(getattr(Imports, name)).parameters
+        assert "app_id" not in params, name
+    assert "max_spend_eur" in inspect.signature(Imports.start).parameters
 
 
 def test_unknown_status_string_is_refused_before_sending() -> None:

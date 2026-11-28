@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import get_args
 
 from transcodely import EventType
-from transcodely.types import Import, ImportPauseReason, TranscriptInsights, Video
+from transcodely.types import Import, ImportPauseReason, ImportStatus, TranscriptInsights, Video
 from transcodely.webhooks.types import RESOURCE_DECODERS, decoder_for_type
 
 # The canonical catalog, mirrored verbatim from the API's
@@ -123,17 +123,24 @@ def test_video_insights_events_decode_transcript_insights() -> None:
 def test_import_events_decode_the_import() -> None:
     # import.completed / import.paused carry the full Import snapshot, as
     # ImportService.Get returns it (with "object": "import", which is ignored).
-    for event_type in ("import.completed", "import.paused"):
-        decode = decoder_for_type(event_type)
-        assert decode is not None, event_type
-        imp = decode(
-            {
-                "object": "import",
-                "id": "imp_a1b2c3d4e5f6",
-                "status": "paused",
-                "pause_reason": "spend_cap_reached",
-            }
-        )
-        assert isinstance(imp, Import), event_type
-        assert imp.id == "imp_a1b2c3d4e5f6"
-        assert imp.pause_reason == ImportPauseReason.Value("IMPORT_PAUSE_REASON_SPEND_CAP_REACHED")
+    completed = decoder_for_type("import.completed")
+    assert completed is not None
+    imp = completed({"object": "import", "id": "imp_a1b2c3d4e5f6", "status": "completed"})
+    assert isinstance(imp, Import)
+    assert imp.id == "imp_a1b2c3d4e5f6"
+    assert imp.status == ImportStatus.Value("IMPORT_STATUS_COMPLETED")
+    assert not imp.HasField("pause_reason")
+
+    paused = decoder_for_type("import.paused")
+    assert paused is not None
+    imp = paused(
+        {
+            "object": "import",
+            "id": "imp_a1b2c3d4e5f6",
+            "status": "paused",
+            "pause_reason": "spend_cap_reached",
+        }
+    )
+    assert isinstance(imp, Import)
+    assert imp.status == ImportStatus.Value("IMPORT_STATUS_PAUSED")
+    assert imp.pause_reason == ImportPauseReason.Value("IMPORT_PAUSE_REASON_SPEND_CAP_REACHED")
