@@ -263,7 +263,9 @@ def _is_retryable(exc: BaseException) -> bool:
     if not isinstance(exc, TranscodelyError):
         return False
     if isinstance(exc, RateLimitError):
-        return True
+        # Rate limits clear by waiting; quota refusals (limit_exceeded,
+        # queue_limit_exceeded, ...) do not, so they are never auto-retried.
+        return exc._rate_limited
     if exc.__class__.__name__ == "APIConnectionError":
         return True
     return exc.http_status is not None and exc.http_status >= 500
