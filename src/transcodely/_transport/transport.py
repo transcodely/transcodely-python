@@ -59,7 +59,23 @@ class LogEvent:
     error: TranscodelyError | None = None
 
 
-_WRITE_PREFIXES = ("Create", "Update", "Delete", "Cancel", "Confirm", "Revoke", "Archive", "Enable")
+_WRITE_PREFIXES = (
+    "Create",
+    "Update",
+    "Delete",
+    "Cancel",
+    "Confirm",
+    "Revoke",
+    "Archive",
+    "Enable",
+    # ImportService.AddItems / Start / Pause / Resume: retried on a 5xx, so they
+    # carry an Idempotency-Key (the API gates every non-read RPC on it). AddItems
+    # in particular would append its items twice without one.
+    "Add",
+    "Start",
+    "Pause",
+    "Resume",
+)
 
 
 def _is_write(method_name: str) -> bool:

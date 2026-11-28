@@ -9,7 +9,7 @@ from typing import Any
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..streaming import watch
-from ..v1 import subtitles_pb2, video_pb2
+from ..v1 import subtitles_pb2, video_pb2, video_text_track_pb2
 from ._helpers import fill_from_dict
 
 _SERVICE = "transcodely.v1.VideoService"
@@ -324,6 +324,78 @@ class Videos:
         req = fill_from_dict(video_pb2.DeleteCaptionStyleRequest(), kwargs)
         return self._t.unary(
             _SERVICE, "DeleteCaptionStyle", req, video_pb2.DeleteCaptionStyleResponse()
+        ).video
+
+    def create_text_track(self, **kwargs: Any) -> video_pb2.CreateTextTrackResponse:
+        """Attach a caption file you already have (SubRip or WebVTT) to a hosted video.
+
+        Pass ``video_id`` (the ``vid_...`` video), ``language`` (e.g. ``"en"``
+        or ``"pt-BR"``) and ``source``: ``{"url": "https://..."}`` to have the
+        file fetched during the call, or ``{"upload": {"size_bytes": n}}`` to
+        upload it yourself. Optional: ``kind`` (``"subtitles"``, the default,
+        or ``"captions"``), ``label``, ``replace`` (replace an uploaded track of
+        the same language and kind) and ``app_id``. Free. The video may be
+        ready or still processing; the app's managed hosting must be on.
+
+        Returns the whole response. With ``source.url`` the ``text_track`` is
+        ``"ready"``. With ``source.upload`` it is ``"processing"`` and the
+        response carries ``upload_url`` (signed for exactly ``size_bytes``) and
+        ``upload_url_expires_at``: PUT the file there, then call
+        :meth:`complete_text_track_upload`.
+
+        Refused with invalid_argument (code ``text_track_invalid``, the message
+        says what is wrong and where, or ``text_track_too_large`` over 5 MB),
+        already_exists when the video already has an uploaded track of that
+        language and kind and ``replace`` is false, failed_precondition when
+        managed hosting is off or the video is not ready or processing (or
+        ``captions_job_in_flight`` when ``replace`` would remove a track a
+        running job reads), and unavailable (``caption_manifest_busy``,
+        ``translation_busy``) when the same request can be retried after a few
+        seconds.
+        """
+        req = fill_from_dict(video_text_track_pb2.CreateTextTrackRequest(), kwargs)
+        return self._t.unary(_SERVICE, "CreateTextTrack", req, video_pb2.CreateTextTrackResponse())
+
+    def complete_text_track_upload(self, **kwargs: Any) -> video_pb2.VideoTextTrack:
+        """Finish a track created with ``source.upload`` once its file has been PUT.
+
+        Pass ``video_id`` and ``text_track_id`` (the ``trk_...`` track), plus
+        optional ``app_id``. The file is read, checked and attached exactly as
+        a ``source.url`` file is, and the track is returned ``"ready"``. A
+        refused file marks the track ``"failed"`` (see ``failure_message``) and
+        raises the same ``text_track_invalid`` or ``text_track_too_large``
+        error. A file that was never uploaded is refused with
+        failed_precondition (code ``text_track_upload_missing``) and the track
+        stays ``"processing"``, so the upload can be retried. Calling it again
+        on a ready track returns the track unchanged.
+        """
+        req = fill_from_dict(video_text_track_pb2.CompleteTextTrackUploadRequest(), kwargs)
+        return self._t.unary(
+            _SERVICE,
+            "CompleteTextTrackUpload",
+            req,
+            video_pb2.CompleteTextTrackUploadResponse(),
+        ).text_track
+
+    def delete_text_track(self, **kwargs: Any) -> video_pb2.Video:
+        """Remove a track attached with :meth:`create_text_track`.
+
+        Pass ``video_id`` and ``text_track_id``, plus optional ``app_id``.
+        Removes its entry in the video's HLS master playlist (purged from the
+        CDN), the track and its files. Free. Only uploaded tracks
+        (``VideoTextTrack.uploaded``) can be removed here; AI caption styles
+        are removed with :meth:`delete_caption_style`. Returns the video with
+        its text tracks as they are now.
+
+        Refused with not_found (code ``text_track_not_found``) for a track that
+        is not an uploaded track of this video, with failed_precondition (code
+        ``captions_job_in_flight``) while a running job reads the track, and
+        with unavailable (``caption_manifest_busy``, ``translation_busy``) when
+        the same request can be retried after a few seconds.
+        """
+        req = fill_from_dict(video_text_track_pb2.DeleteTextTrackRequest(), kwargs)
+        return self._t.unary(
+            _SERVICE, "DeleteTextTrack", req, video_pb2.DeleteTextTrackResponse()
         ).video
 
     def get_free_trial(self) -> video_pb2.FreeTrial:
