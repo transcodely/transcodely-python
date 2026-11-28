@@ -17,9 +17,9 @@ from typing import Any, Literal
 from google.protobuf.message import Message
 
 from ..resources._helpers import fill_from_dict
-from ..v1 import app_pb2, job_pb2, subtitles_pb2, video_pb2
+from ..v1 import app_pb2, import_pb2, job_pb2, subtitles_pb2, video_pb2
 
-#: The 22 canonical event types the webhook system can emit, mirroring the API's
+#: The 26 canonical event types the webhook system can emit, mirroring the API's
 #: ``domain.WebhookEventTypes()``. The ``"*"`` wildcard is intentionally absent —
 #: it is a subscription value only, never the ``type`` of an emitted event. Used
 #: for annotations and documentation; the ``Event.type`` field is a plain ``str``
@@ -50,6 +50,8 @@ EventType = Literal[
     "app.updated",
     "app.spend_limit_warning",
     "app.spend_limit_exceeded",
+    "import.completed",
+    "import.paused",
 ]
 
 
@@ -71,7 +73,9 @@ class Event:
     ``data`` carries the decoded resource snapshot — a :class:`~transcodely.Job`,
     :class:`~transcodely.JobOutput`, :class:`~transcodely.Video`, or
     :class:`~transcodely.App` for a known resource ``type``, or the raw ``dict``
-    for an unrecognized one (forward compatibility). ``video.insights.ready``
+    for an unrecognized one (forward compatibility). ``import.completed`` and
+    ``import.paused`` carry the :class:`~transcodely.Import` (a paused one with
+    its ``pause_reason``). ``video.insights.ready``
     and ``video.insights.failed`` carry a :class:`~transcodely.TranscriptInsights`
     entry (requested with ``videos.generate_insights``), not a ``Video``.
 
@@ -115,6 +119,7 @@ RESOURCE_DECODERS: list[tuple[str, Decoder]] = [
     ("job.", lambda d: fill_from_dict(job_pb2.Job(), d)),
     ("video.", lambda d: fill_from_dict(video_pb2.Video(), d)),
     ("app.", lambda d: fill_from_dict(app_pb2.App(), d)),
+    ("import.", lambda d: fill_from_dict(import_pb2.Import(), d)),
 ]
 
 

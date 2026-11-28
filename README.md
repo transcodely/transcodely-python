@@ -582,7 +582,14 @@ at once. Each violation's `description` starts with that field's error code in
 brackets, for example `[parameter_out_of_range] value must be ...`, and `code`
 holds the error type, such as `validation_error`, `invalid_request_error`,
 `codec_error` or `feature_error`. A refusal that names no field carries no
-detail, so its code is empty. `type` holds the Connect code, `invalid_argument`.
+detail, so its `code` is the API's stable error code from the `error-code`
+response header instead. `type` holds the Connect code, `invalid_argument`.
+
+Every other refusal works the same way: `code` is the stable snake_case code,
+such as `limit_exceeded`, `import_not_found` or `text_track_upload_missing`.
+The SDK retries a 429 only when it is a rate limit; quota refusals such as
+`limit_exceeded` and `queue_limit_exceeded` are raised as `RateLimitError` after
+one request, since waiting does not clear them.
 
 | Class | Status | When |
 |---|---|---|

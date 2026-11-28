@@ -84,6 +84,11 @@ class RateLimitError(TranscodelyError):
     ) -> None:
         super().__init__(message, **kwargs)
         self.retry_after_ms: int | None = retry_after_ms
+        # Whether this 429 is a rate limit (clears by waiting, so the transport
+        # retries it) rather than a quota refusal such as ``limit_exceeded``
+        # (does not clear by waiting, so it is surfaced after one request).
+        # Set by the error mapper from the response's ``error-code`` header.
+        self._rate_limited: bool = True
 
 
 class InvalidRequestError(TranscodelyError):

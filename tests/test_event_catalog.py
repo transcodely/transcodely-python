@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import get_args
 
 from transcodely import EventType
-from transcodely.types import TranscriptInsights, Video
+from transcodely.types import Import, ImportPauseReason, ImportStatus, TranscriptInsights, Video
 from transcodely.webhooks.types import RESOURCE_DECODERS, decoder_for_type
 
 # The canonical catalog, mirrored verbatim from the API's
@@ -47,6 +47,8 @@ CANONICAL_EVENT_TYPES = {
     "app.updated",
     "app.spend_limit_warning",
     "app.spend_limit_exceeded",
+    "import.completed",
+    "import.paused",
 }
 
 # The two spend-limit events share the "app." prefix but carry a notification
@@ -62,11 +64,11 @@ def test_event_type_literal_matches_api_catalog() -> None:
     assert set(get_args(EventType)) == CANONICAL_EVENT_TYPES
 
 
-def test_catalog_has_exactly_24_types() -> None:
+def test_catalog_has_exactly_26_types() -> None:
     types = get_args(EventType)
-    assert len(types) == 24
+    assert len(types) == 26
     # No accidental duplicates in the literal.
-    assert len(set(types)) == 24
+    assert len(set(types)) == 26
 
 
 def test_job_updated_is_not_in_catalog() -> None:
@@ -98,7 +100,7 @@ def test_notification_events_have_no_resource_decoder() -> None:
 
 def test_resource_decoder_prefixes_cover_the_catalog() -> None:
     prefixes = {prefix for prefix, _ in RESOURCE_DECODERS}
-    assert prefixes == {"job.", "output.", "video.", "app."}
+    assert prefixes == {"job.", "output.", "video.", "app.", "import."}
 
 
 def test_video_insights_events_decode_transcript_insights() -> None:
@@ -116,3 +118,29 @@ def test_video_insights_events_decode_transcript_insights() -> None:
     video_decode = decoder_for_type("video.ready")
     assert video_decode is not None
     assert isinstance(video_decode({"id": "vid_1"}), Video)
+
+
+def test_import_events_decode_the_import() -> None:
+    # import.completed / import.paused carry the full Import snapshot, as
+    # ImportService.Get returns it (with "object": "import", which is ignored).
+    completed = decoder_for_type("import.completed")
+    assert completed is not None
+    imp = completed({"object": "import", "id": "imp_a1b2c3d4e5f6", "status": "completed"})
+    assert isinstance(imp, Import)
+    assert imp.id == "imp_a1b2c3d4e5f6"
+    assert imp.status == ImportStatus.Value("IMPORT_STATUS_COMPLETED")
+    assert not imp.HasField("pause_reason")
+
+    paused = decoder_for_type("import.paused")
+    assert paused is not None
+    imp = paused(
+        {
+            "object": "import",
+            "id": "imp_a1b2c3d4e5f6",
+            "status": "paused",
+            "pause_reason": "spend_cap_reached",
+        }
+    )
+    assert isinstance(imp, Import)
+    assert imp.status == ImportStatus.Value("IMPORT_STATUS_PAUSED")
+    assert imp.pause_reason == ImportPauseReason.Value("IMPORT_PAUSE_REASON_SPEND_CAP_REACHED")

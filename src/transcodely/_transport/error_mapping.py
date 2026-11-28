@@ -26,7 +26,10 @@ def map_http_error(*, status: int, body: Any, headers: Mapping[str, str]) -> Tra
     parsed = _parse_body(body)
     message = parsed.get("message") or f"HTTP {status}"
     detail = _error_details(parsed.get("details"))
-    code = detail.get("code")
+    # The body's ErrorDetails code first; otherwise the stable `error-code`
+    # header the API stamps on every error (``limit_exceeded``,
+    # ``import_not_found``, ...), which is the only place most refusals carry it.
+    code = detail.get("code") or _header(headers, "error-code") or None
     raw_violations = detail.get("field_violations") or detail.get("fieldViolations") or []
     violations = [
         FieldViolation(field=v.get("field", ""), description=v.get("description", ""))
@@ -67,12 +70,30 @@ def map_http_error(*, status: int, body: Any, headers: Mapping[str, str]) -> Tra
                 retry_after_ms = max(0, int(retry_after) * 1000)
             except ValueError:
                 retry_after_ms = None
-        return RateLimitError(message, retry_after_ms=retry_after_ms, **kwargs)
+        err = RateLimitError(message, retry_after_ms=retry_after_ms, **kwargs)
+        err._rate_limited = is_rate_limit_code(_header(headers, "error-code") or code)
+        return err
     if status >= 500:
         return APIError(message, **kwargs)
     if status >= 400:
         return InvalidRequestError(message, **kwargs)
     return APIError(message, **kwargs)
+
+
+def is_rate_limit_code(code: str | None) -> bool:
+    """Whether a 429's error code names a rate limit rather than a quota refusal.
+
+    The API answers both with 429 (Connect ``resource_exhausted``). A rate
+    limit clears by waiting: no code, the generic ``resource_exhausted``
+    fallback, or any code naming a rate limit (``watch_rate_limited``,
+    ``webhook_test_rate_limit``, ``rate_limit_error``, ``target_rate_limited``).
+    Every other code is a quota refusal (``limit_exceeded``,
+    ``queue_limit_exceeded``, ``free_trial_unavailable_today``, ...) that waiting
+    does not clear, so a code this SDK does not know defaults to not retried.
+    """
+    if not code or code == "resource_exhausted":
+        return True
+    return "rate_limit" in code
 
 
 def connection_error(cause: BaseException, message: str | None = None) -> APIConnectionError:
