@@ -1,6 +1,7 @@
 from buf.validate import validate_pb2 as _validate_pb2
 from google.protobuf import timestamp_pb2 as _timestamp_pb2
 from transcodely.v1 import subtitles_pb2 as _subtitles_pb2
+from transcodely.v1 import video_text_track_pb2 as _video_text_track_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from google.protobuf import descriptor as _descriptor
@@ -196,7 +197,7 @@ class VideoRendition(_message.Message):
     def __init__(self, id: _Optional[str] = ..., resolution: _Optional[str] = ..., codec: _Optional[str] = ..., bitrate_kbps: _Optional[int] = ..., width: _Optional[int] = ..., height: _Optional[int] = ..., size_bytes: _Optional[int] = ...) -> None: ...
 
 class VideoTextTrack(_message.Message):
-    __slots__ = ("id", "kind", "language", "label", "format", "auto_generated", "in_manifest", "url", "created_at", "transcript_renditions", "translated_from", "updated_at", "cue_style", "is_default", "style_variant", "stale")
+    __slots__ = ("id", "kind", "language", "label", "format", "auto_generated", "in_manifest", "url", "created_at", "transcript_renditions", "translated_from", "updated_at", "cue_style", "is_default", "style_variant", "stale", "status", "uploaded", "failure_message")
     ID_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_FIELD_NUMBER: _ClassVar[int]
@@ -213,6 +214,9 @@ class VideoTextTrack(_message.Message):
     IS_DEFAULT_FIELD_NUMBER: _ClassVar[int]
     STYLE_VARIANT_FIELD_NUMBER: _ClassVar[int]
     STALE_FIELD_NUMBER: _ClassVar[int]
+    STATUS_FIELD_NUMBER: _ClassVar[int]
+    UPLOADED_FIELD_NUMBER: _ClassVar[int]
+    FAILURE_MESSAGE_FIELD_NUMBER: _ClassVar[int]
     id: str
     kind: str
     language: str
@@ -229,7 +233,10 @@ class VideoTextTrack(_message.Message):
     is_default: bool
     style_variant: _subtitles_pb2.CueStylePreset
     stale: bool
-    def __init__(self, id: _Optional[str] = ..., kind: _Optional[str] = ..., language: _Optional[str] = ..., label: _Optional[str] = ..., format: _Optional[str] = ..., auto_generated: bool = ..., in_manifest: bool = ..., url: _Optional[str] = ..., created_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., transcript_renditions: _Optional[_Iterable[_Union[_subtitles_pb2.TranscriptRendition, _Mapping]]] = ..., translated_from: _Optional[str] = ..., updated_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., cue_style: _Optional[_Union[_subtitles_pb2.CueStyle, _Mapping]] = ..., is_default: bool = ..., style_variant: _Optional[_Union[_subtitles_pb2.CueStylePreset, str]] = ..., stale: bool = ...) -> None: ...
+    status: _video_text_track_pb2.VideoTextTrackStatus
+    uploaded: bool
+    failure_message: str
+    def __init__(self, id: _Optional[str] = ..., kind: _Optional[str] = ..., language: _Optional[str] = ..., label: _Optional[str] = ..., format: _Optional[str] = ..., auto_generated: bool = ..., in_manifest: bool = ..., url: _Optional[str] = ..., created_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., transcript_renditions: _Optional[_Iterable[_Union[_subtitles_pb2.TranscriptRendition, _Mapping]]] = ..., translated_from: _Optional[str] = ..., updated_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., cue_style: _Optional[_Union[_subtitles_pb2.CueStyle, _Mapping]] = ..., is_default: bool = ..., style_variant: _Optional[_Union[_subtitles_pb2.CueStylePreset, str]] = ..., stale: bool = ..., status: _Optional[_Union[_video_text_track_pb2.VideoTextTrackStatus, str]] = ..., uploaded: bool = ..., failure_message: _Optional[str] = ...) -> None: ...
 
 class CreateUploadRequest(_message.Message):
     __slots__ = ("app_id", "filename", "content_type", "size_bytes", "title", "description", "tags", "visibility", "preset", "hover_previews", "auto_captions", "auto_insights", "highlights", "source_pinned", "auto_translations", "cue_style", "free_trial")
@@ -936,3 +943,25 @@ class GenerateHighlightsResponse(_message.Message):
     HIGHLIGHTS_FIELD_NUMBER: _ClassVar[int]
     highlights: _containers.RepeatedCompositeFieldContainer[VideoHighlight]
     def __init__(self, highlights: _Optional[_Iterable[_Union[VideoHighlight, _Mapping]]] = ...) -> None: ...
+
+class CreateTextTrackResponse(_message.Message):
+    __slots__ = ("text_track", "upload_url", "upload_url_expires_at")
+    TEXT_TRACK_FIELD_NUMBER: _ClassVar[int]
+    UPLOAD_URL_FIELD_NUMBER: _ClassVar[int]
+    UPLOAD_URL_EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
+    text_track: VideoTextTrack
+    upload_url: str
+    upload_url_expires_at: _timestamp_pb2.Timestamp
+    def __init__(self, text_track: _Optional[_Union[VideoTextTrack, _Mapping]] = ..., upload_url: _Optional[str] = ..., upload_url_expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+
+class CompleteTextTrackUploadResponse(_message.Message):
+    __slots__ = ("text_track",)
+    TEXT_TRACK_FIELD_NUMBER: _ClassVar[int]
+    text_track: VideoTextTrack
+    def __init__(self, text_track: _Optional[_Union[VideoTextTrack, _Mapping]] = ...) -> None: ...
+
+class DeleteTextTrackResponse(_message.Message):
+    __slots__ = ("video",)
+    VIDEO_FIELD_NUMBER: _ClassVar[int]
+    video: Video
+    def __init__(self, video: _Optional[_Union[Video, _Mapping]] = ...) -> None: ...
