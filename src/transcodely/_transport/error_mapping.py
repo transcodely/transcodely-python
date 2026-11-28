@@ -26,7 +26,10 @@ def map_http_error(*, status: int, body: Any, headers: Mapping[str, str]) -> Tra
     parsed = _parse_body(body)
     message = parsed.get("message") or f"HTTP {status}"
     detail = _error_details(parsed.get("details"))
-    code = detail.get("code")
+    # The body's ErrorDetails code first; otherwise the stable `error-code`
+    # header the API stamps on every error (``limit_exceeded``,
+    # ``import_not_found``, ...), which is the only place most refusals carry it.
+    code = detail.get("code") or _header(headers, "error-code") or None
     raw_violations = detail.get("field_violations") or detail.get("fieldViolations") or []
     violations = [
         FieldViolation(field=v.get("field", ""), description=v.get("description", ""))

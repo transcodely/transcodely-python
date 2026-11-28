@@ -263,3 +263,47 @@ class TestConnectionError:
     def test_uses_override_message_when_provided(self) -> None:
         err = connection_error(OSError("x"), "transient network glitch")
         assert str(err) == "transient network glitch"
+
+
+class TestErrorCodeHeader:
+    """The API stamps the stable code in the ``error-code`` response header;
+    the body carries an ErrorDetails code only for some refusals."""
+
+    def test_header_only_code_fills_err_code(self) -> None:
+        err = _err(
+            404,
+            body={"code": "not_found", "message": "Import not found."},
+            headers={"error-code": "import_not_found"},
+        )
+        assert isinstance(err, NotFoundError)
+        assert err.code == "import_not_found"
+        assert err.type == "not_found"
+
+    def test_header_only_code_on_a_precondition(self) -> None:
+        err = _err(
+            400,
+            body={"code": "failed_precondition", "message": "Upload missing."},
+            headers={"error-code": "text_track_upload_missing"},
+        )
+        assert isinstance(err, PreconditionError)
+        assert err.code == "text_track_upload_missing"
+
+    def test_body_detail_code_wins_over_the_header(self) -> None:
+        err = _err(
+            400,
+            body={
+                "code": "invalid_argument",
+                "message": "bad",
+                "details": [
+                    {
+                        "type": "transcodely.v1.ErrorDetails",
+                        "debug": {"code": "validation_error", "field_violations": []},
+                    }
+                ],
+            },
+            headers={"error-code": "invalid_argument"},
+        )
+        assert err.code == "validation_error"
+
+    def test_no_header_and_no_detail_leaves_code_empty(self) -> None:
+        assert _err(404, body={"code": "not_found", "message": "x"}).code is None

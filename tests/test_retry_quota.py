@@ -79,6 +79,8 @@ def test_quota_refusal_429_is_not_retried(code: str) -> None:
     assert isinstance(err, RateLimitError)
     assert err.http_status == 429
     assert err.request_id == "req_429"
+    # The body carries no ErrorDetails, so the code comes from the header.
+    assert err.code == code
 
 
 @pytest.mark.parametrize(
