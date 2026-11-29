@@ -255,6 +255,11 @@ class Billing:
 
         The session is single-use and expires; request a fresh one per visit
         rather than storing the URL.
+
+        An organization that has not completed billing setup gets a hosted
+        checkout instead of a portal session, and this method then returns an
+        empty session (no ``url``). Use :meth:`create_payment_setup`, which
+        returns whichever of the two the API sent.
         """
         req = billing_pb2.CreateBillingPortalSessionRequest()
         return self._t.unary(
@@ -264,3 +269,32 @@ class Billing:
             billing_pb2.CreateBillingPortalSessionResponse(),
             opts,
         ).session
+
+    def create_payment_setup(
+        self, opts: CallOptions | None = None
+    ) -> billing_pb2.CreateBillingPortalSessionResponse:
+        """Start adding or managing a payment method; send the customer where it says.
+
+        Returns the whole response, which carries exactly one of:
+
+        - ``session`` (:class:`~transcodely.BillingPortalSession`): the payment
+          provider's billing portal, when the organization's billing setup is
+          complete;
+        - ``checkout`` (:class:`~transcodely.types.BillingCheckoutSession`): a
+          hosted checkout that saves a payment method and completes billing
+          setup in one step, when it is not. Nothing is charged at checkout.
+
+        Check ``res.HasField("checkout")``. Card details never touch this SDK.
+        Safe to call repeatedly. Refused with
+        :class:`~transcodely.APIError` (code ``billing_setup_unavailable``,
+        unavailable) when billing setup cannot be completed right now; nothing
+        is saved or charged then.
+        """
+        req = billing_pb2.CreateBillingPortalSessionRequest()
+        return self._t.unary(
+            _SERVICE,
+            "CreateBillingPortalSession",
+            req,
+            billing_pb2.CreateBillingPortalSessionResponse(),
+            opts,
+        )

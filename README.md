@@ -268,13 +268,18 @@ API keys are opaque `ak_`-prefixed secrets — pass the full value shown once at
 ```python
 client.jobs            # create / get / list / cancel / confirm / watch
 client.videos          # upload helpers, multipart, create_from_url, get / list / update / delete / watch, get_stats / list_top_videos / get_seo_markup / generate_insights / generate_highlights / translate_captions
+                       #   + create_playback_token
+                       #   + get_viewer_progress / list_viewer_progress / delete_viewer_data
+                       #   + summarize_viewer_progress / create_progress_export / get_progress_export
+client.playback_signing_keys  # create / list / rotate / delete
+client.imports         # create / add_items / get / list / start / update / pause / resume / cancel / list_items
 client.presets         # create / get / get_by_slug / list / update / duplicate / archive
 client.origins         # create / get / list / update / validate / archive
 client.ingest_rules    # create / get / list / update / delete / list_events / test / replay_event
-client.apps            # create / get / list / update / archive / enable_hosting
+client.apps            # create / get / get_effective_limits / list / update / archive / enable_hosting / update_hosting_config
 client.api_keys        # create / get / list / revoke
 client.organizations   # create / get / list / update / check_slug
-client.billing         # list_invoices / retrieve / retrieve_upcoming / retrieve_profile / create_portal_session
+client.billing         # list_invoices / retrieve / retrieve_upcoming / retrieve_profile / create_payment_setup / create_portal_session
                        #   + retrieve_budget / set_budget / clear_budget
                        #   + retrieve_outstanding_balance / settle_outstanding_balance
 client.memberships     # list / get / update_role / remove
@@ -333,6 +338,142 @@ top = client.videos.list_top_videos(app_id="app_default000", limit=10)
 for video in top.items:
     print(video.video_id, video.title, video.plays, video.watch_seconds)
 ```
+
+## Protected playback
+
+A **playback token** lets one viewer watch one video in the hosted player, including a private
+video. Tokens are signed with one of your app's **playback signing keys**.
+
+### Signing keys
+
+```python
+created = client.playback_signing_keys.create(name="Course site")
+key_id = created.key.id      # "psk_..." — goes in every token's header
+secret = created.secret      # "pss_..." — shown once, here only: store it now
+
+for key in client.playback_signing_keys.list():
+    print(key.id, key.status, key.secret_hint)  # "active" / "expiring" / "expired"
+
+# Replace a key. The old one keeps verifying tokens for expire_previous_in
+# seconds (default 86400); 0 stops it at once and revokes every token it signed.
+rotated = client.playback_signing_keys.rotate(key_id, expire_previous_in=3600)
+key_id, secret = rotated.key.id, rotated.secret  # new id AND new secret, shown once
+
+client.playback_signing_keys.delete(rotated.previous.id)
+```
+
+The secret is shown **once**, in the response of `create` and of `rotate`; it cannot be
+retrieved again. Those responses are protobuf messages whose `print()` shows every field,
+the secret included, so do not log them. At most 5 keys that have not expired per app.
+
+### Mint a token with the API
+
+```python
+minted = client.videos.create_playback_token(
+    video_id="vid_a1b2c3d4e5f6g7",
+    viewer_id="user_8841",            # your own opaque id, never an email or a name
+    expires_in=14400,                 # 60 to 86400 seconds, default 14400
+    overlay_text="ana@example.com",   # optional, drawn over the video
+    max_resolution="1080p",           # optional cap
+)
+print(minted.player_url)  # https://play.transcodely.com/v/vid_...?token=ptk_...
+```
+
+Call it from your server, never from a browser. Tokens are not stored and cannot be revoked
+one by one: rotate the key with `expire_previous_in=0` instead.
+
+### Sign a token locally
+
+No network call: sign with a key you created above.
+
+```python
+from transcodely import sign_playback_token
+
+token = sign_playback_token(
+    key_id="psk_a1b2c3d4e5f6g7",
+    secret=os.environ["TRANSCODELY_PLAYBACK_SECRET"],  # "pss_...", used as-is
+    video_id="vid_a1b2c3d4e5f6g7",
+    viewer_id="user_8841",
+    expires_in=14400,
+)
+iframe_src = f"https://play.transcodely.com/v/vid_a1b2c3d4e5f6g7?token={token}"
+```
+
+It produces exactly the token the API would sign from the same inputs, and refuses out-of-range
+input with a `ValueError` that names the field and never contains the secret. The claims are
+signed, not encrypted: anyone who sees the URL can read the viewer id and the overlay text.
+
+### Embed domains
+
+Limit which sites may embed the app's hosted player (up to 20 hostnames, `*.` for
+subdomains). Any site may embed it while the list is empty, which is the default.
+
+```python
+client.apps.update_hosting_config(
+    id="app_k1l2m3n4o5",
+    hosting_config={"allowed_embed_domains": ["example.com", "*.example.com"]},
+)
+# An empty list leaves the setting unchanged; to empty it:
+client.apps.update_hosting_config(id="app_k1l2m3n4o5", clear_allowed_embed_domains=True)
+```
+
+## Viewer progress
+
+The hosted player records how far each viewer got, for pages opened with a playback token that
+carries a `viewer_id`. `played_seconds` counts what was actually played (each part once), and
+`percent_played` is its share of the video.
+
+```python
+p = client.videos.get_viewer_progress(video_id="vid_a1b2c3d4e5f6g7", viewer_id="user_8841")
+print(p.position_seconds, p.played_seconds, p.percent_played, p.completed)
+
+# One viewer's records, one video's, or every video carrying a tag (a course):
+for record in client.videos.list_viewer_progress(tag="course-101").auto_paging_iter():
+    print(record.viewer_id, record.video_id, record.percent_played)
+
+summary = client.videos.summarize_viewer_progress(tag="course-101")
+print(summary.viewer_count, summary.viewers_completed_all)
+
+export = client.videos.create_progress_export(tag="course-101")  # CSV, built in the background
+export = client.videos.get_progress_export(export.id)            # poll until status is ready
+print(export.status, export.download_url)                        # link valid for one hour
+
+# Erasure request: delete every record of one viewer in the app.
+deleted = client.videos.delete_viewer_data(viewer_id="user_8841")
+print(deleted.deleted_count)
+```
+
+`get_viewer_progress` raises `NotFoundError` (code `viewer_progress_not_found`) when nothing
+has been recorded yet. Progress counts what was played; it does not measure attention. The
+`video.viewer.completed` webhook fires once when a record first becomes completed; its
+`event.data` is the `ViewerProgress`.
+
+## Free tier: shortened videos
+
+While an organization has no usable payment method, a hosted video longer than the free tier's
+output-duration limit is processed up to that length and carries `truncation`:
+
+```python
+video = client.videos.get("vid_a1b2c3d4e5f6g7")
+if video.HasField("truncation"):
+    t = video.truncation
+    print(f"processed {t.encoded_duration_seconds}s of {t.source_duration_seconds}s")
+
+limits = client.apps.get_effective_limits("app_k1l2m3n4o5")
+if limits is not None and limits.free_tier:
+    print("free tier, up to", limits.max_output_duration_seconds, "seconds per video")
+```
+
+Adding a payment method lifts the limit for videos uploaded afterwards; a shortened video stays
+shortened. A `jobs.create` job that long is refused with `output_duration_limit_exceeded`
+instead.
+
+## Vimeo import: not available yet
+
+The SDK carries `imports.preview`, `imports.update_source_credentials`, `imports.export_mapping`
+and the `vimeo` import source because the API defines them, but Vimeo import is **not available
+yet**: the API refuses every request with a `vimeo` source with `InvalidRequestError` (code
+`parameter_unsupported`).
 
 ## Origins
 
@@ -529,6 +670,18 @@ if balance.blocked and balance.settlement_available:
     print(result.settlement.invoice_id, result.balance.outstanding_cents)  # → 0
 ```
 
+To add or manage a payment method, send the customer wherever `create_payment_setup()` says: a
+portal `session` once billing setup is complete, or a hosted `checkout` (which saves a payment
+method and completes setup in one step, charging nothing) before that:
+
+```python
+setup = client.billing.create_payment_setup()
+redirect_to = setup.checkout.url if setup.HasField("checkout") else setup.session.url
+```
+
+`create_portal_session()` still returns only the portal session, which is empty when the API
+answered with a checkout.
+
 Check `settlement_available` before offering a "pay now" action: settlement raises
 `PreconditionError` with code `settlement_unavailable` where the rail is switched off, and
 `nothing_outstanding` when there is nothing to pay. Job creates refused for money reasons carry
@@ -698,7 +851,7 @@ for event in client.events.list(app_id="app_123").auto_paging_iter():
 client.events.resend("evt_123")   # re-queue delivery to all subscribed endpoints
 ```
 
-The 17 event types are `job.created`, `job.succeeded`, `job.failed`, `job.canceled`, `job.progress`, `output.created`, `output.ready`, `output.failed`, `output.progress`, `video.uploaded`, `video.ready`, `video.failed`, `video.deleted`, `app.created`, `app.updated`, `app.spend_limit_warning`, and `app.spend_limit_exceeded`. Subscribe to `"*"` to receive all of them (including ones added later). An unrecognized future type still verifies; its `event.data` is left as a plain `dict`. The two `app.spend_limit_*` events also carry a plain `dict` (`app_id`, `period_start`, `period_end`, `limit_eur`, `spent_eur`, `threshold_pct`, `currency`), not a resource snapshot.
+The 27 event types are `job.created`, `job.succeeded`, `job.failed`, `job.canceled`, `job.progress`, `job.insights.ready`, `job.insights.failed`, `output.created`, `output.ready`, `output.failed`, `output.progress`, `video.uploaded`, `video.ready`, `video.failed`, `video.deleted`, `video.source_scheduled_for_deletion`, `video.insights.ready`, `video.insights.failed`, `video.highlights.ready`, `video.highlights.failed`, `video.viewer.completed`, `app.created`, `app.updated`, `app.spend_limit_warning`, `app.spend_limit_exceeded`, `import.completed` and `import.paused`. Subscribe to `"*"` to receive all of them (including ones added later). An unrecognized future type still verifies; its `event.data` is left as a plain `dict`. The two `app.spend_limit_*` events also carry a plain `dict` (`app_id`, `period_start`, `period_end`, `limit_eur`, `spent_eur`, `threshold_pct`, `currency`), not a resource snapshot. `video.insights.*` carry a `TranscriptInsights`, `import.*` an `Import`, and `video.viewer.completed` a `ViewerProgress` (de-duplicate on `data.video_id` + `data.viewer_id`).
 
 ## Configuration
 

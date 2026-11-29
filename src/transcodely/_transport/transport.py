@@ -75,6 +75,10 @@ _WRITE_PREFIXES = (
     "Start",
     "Pause",
     "Resume",
+    # PlaybackSigningKeyService.Rotate (and WebhookEndpointService
+    # RotateWebhookSecret): a retried rotate after a lost response must be
+    # refused as a replay, never rotate a second time.
+    "Rotate",
 )
 
 
