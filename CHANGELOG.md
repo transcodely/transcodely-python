@@ -4,6 +4,13 @@ All notable changes to the Transcodely Python SDK will be documented in this fil
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Breaking changes are allowed on minor bumps until 1.0.0.
 
+## [0.3.26](https://github.com/transcodely/transcodely-python/compare/v0.3.25...v0.3.26) (2026-11-29)
+
+
+### Features
+
+* playback signing keys, viewer progress and api 5.52 additions ([#93](https://github.com/transcodely/transcodely-python/issues/93)) ([2bc4b04](https://github.com/transcodely/transcodely-python/commit/2bc4b0410552a130e1c3594f56585cdc6e59bcfd))
+
 ## [0.3.25](https://github.com/transcodely/transcodely-python/compare/v0.3.24...v0.3.25) (2026-11-28)
 
 
