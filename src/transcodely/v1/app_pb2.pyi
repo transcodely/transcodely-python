@@ -116,10 +116,22 @@ class GetAppRequest(_message.Message):
     def __init__(self, id: _Optional[str] = ...) -> None: ...
 
 class GetAppResponse(_message.Message):
-    __slots__ = ("app",)
+    __slots__ = ("app", "effective_limits")
     APP_FIELD_NUMBER: _ClassVar[int]
+    EFFECTIVE_LIMITS_FIELD_NUMBER: _ClassVar[int]
     app: App
-    def __init__(self, app: _Optional[_Union[App, _Mapping]] = ...) -> None: ...
+    effective_limits: AppEffectiveLimits
+    def __init__(self, app: _Optional[_Union[App, _Mapping]] = ..., effective_limits: _Optional[_Union[AppEffectiveLimits, _Mapping]] = ...) -> None: ...
+
+class AppEffectiveLimits(_message.Message):
+    __slots__ = ("max_output_duration_seconds", "allowed_quality_tiers", "free_tier")
+    MAX_OUTPUT_DURATION_SECONDS_FIELD_NUMBER: _ClassVar[int]
+    ALLOWED_QUALITY_TIERS_FIELD_NUMBER: _ClassVar[int]
+    FREE_TIER_FIELD_NUMBER: _ClassVar[int]
+    max_output_duration_seconds: int
+    allowed_quality_tiers: _containers.RepeatedScalarFieldContainer[_common_pb2.QualityTier]
+    free_tier: bool
+    def __init__(self, max_output_duration_seconds: _Optional[int] = ..., allowed_quality_tiers: _Optional[_Iterable[_Union[_common_pb2.QualityTier, str]]] = ..., free_tier: bool = ...) -> None: ...
 
 class UpdateAppRequest(_message.Message):
     __slots__ = ("id", "name", "description", "caption_glossary", "cue_style")
@@ -184,7 +196,7 @@ class EnableHostingResponse(_message.Message):
     def __init__(self, app: _Optional[_Union[App, _Mapping]] = ...) -> None: ...
 
 class HostingConfig(_message.Message):
-    __slots__ = ("default_visibility", "max_upload_size_bytes", "cors_allowed_origins", "auto_profile_defaults", "delete_source_after_days", "guide_pages_enabled", "delivery_regions")
+    __slots__ = ("default_visibility", "max_upload_size_bytes", "cors_allowed_origins", "auto_profile_defaults", "delete_source_after_days", "guide_pages_enabled", "delivery_regions", "allowed_embed_domains")
     DEFAULT_VISIBILITY_FIELD_NUMBER: _ClassVar[int]
     MAX_UPLOAD_SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
     CORS_ALLOWED_ORIGINS_FIELD_NUMBER: _ClassVar[int]
@@ -192,6 +204,7 @@ class HostingConfig(_message.Message):
     DELETE_SOURCE_AFTER_DAYS_FIELD_NUMBER: _ClassVar[int]
     GUIDE_PAGES_ENABLED_FIELD_NUMBER: _ClassVar[int]
     DELIVERY_REGIONS_FIELD_NUMBER: _ClassVar[int]
+    ALLOWED_EMBED_DOMAINS_FIELD_NUMBER: _ClassVar[int]
     default_visibility: str
     max_upload_size_bytes: int
     cors_allowed_origins: _containers.RepeatedScalarFieldContainer[str]
@@ -199,7 +212,8 @@ class HostingConfig(_message.Message):
     delete_source_after_days: int
     guide_pages_enabled: bool
     delivery_regions: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, default_visibility: _Optional[str] = ..., max_upload_size_bytes: _Optional[int] = ..., cors_allowed_origins: _Optional[_Iterable[str]] = ..., auto_profile_defaults: _Optional[_Union[AutoProfileDefaults, _Mapping]] = ..., delete_source_after_days: _Optional[int] = ..., guide_pages_enabled: bool = ..., delivery_regions: _Optional[_Iterable[str]] = ...) -> None: ...
+    allowed_embed_domains: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, default_visibility: _Optional[str] = ..., max_upload_size_bytes: _Optional[int] = ..., cors_allowed_origins: _Optional[_Iterable[str]] = ..., auto_profile_defaults: _Optional[_Union[AutoProfileDefaults, _Mapping]] = ..., delete_source_after_days: _Optional[int] = ..., guide_pages_enabled: bool = ..., delivery_regions: _Optional[_Iterable[str]] = ..., allowed_embed_domains: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class AutoProfileDefaults(_message.Message):
     __slots__ = ("format", "codec", "max_resolution", "quality_tier", "encoding_mode")
@@ -216,12 +230,14 @@ class AutoProfileDefaults(_message.Message):
     def __init__(self, format: _Optional[str] = ..., codec: _Optional[str] = ..., max_resolution: _Optional[str] = ..., quality_tier: _Optional[str] = ..., encoding_mode: _Optional[str] = ...) -> None: ...
 
 class UpdateHostingConfigRequest(_message.Message):
-    __slots__ = ("id", "hosting_config")
+    __slots__ = ("id", "hosting_config", "clear_allowed_embed_domains")
     ID_FIELD_NUMBER: _ClassVar[int]
     HOSTING_CONFIG_FIELD_NUMBER: _ClassVar[int]
+    CLEAR_ALLOWED_EMBED_DOMAINS_FIELD_NUMBER: _ClassVar[int]
     id: str
     hosting_config: HostingConfig
-    def __init__(self, id: _Optional[str] = ..., hosting_config: _Optional[_Union[HostingConfig, _Mapping]] = ...) -> None: ...
+    clear_allowed_embed_domains: bool
+    def __init__(self, id: _Optional[str] = ..., hosting_config: _Optional[_Union[HostingConfig, _Mapping]] = ..., clear_allowed_embed_domains: bool = ...) -> None: ...
 
 class UpdateHostingConfigResponse(_message.Message):
     __slots__ = ("app",)
