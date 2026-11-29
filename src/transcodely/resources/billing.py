@@ -246,6 +246,12 @@ class Billing:
     ) -> billing_pb2.BillingPortalSession:
         """Create a session for the payment provider's hosted billing portal.
 
+        .. deprecated::
+            Use :meth:`create_billing_session`, which returns the whole
+            response: the portal ``session`` or the ``checkout``. This method
+            returns an EMPTY session (no ``url``) when the API answers with a
+            checkout, i.e. while the organization's billing setup is incomplete.
+
         The portal is where a payment method is added or replaced and where
         receipts live — card details never touch this SDK.
 
@@ -264,3 +270,32 @@ class Billing:
             billing_pb2.CreateBillingPortalSessionResponse(),
             opts,
         ).session
+
+    def create_billing_session(
+        self, opts: CallOptions | None = None
+    ) -> billing_pb2.CreateBillingPortalSessionResponse:
+        """Start adding or managing a payment method; send the customer where it says.
+
+        Returns the whole response, which carries exactly one of:
+
+        - ``session`` (:class:`~transcodely.BillingPortalSession`): the payment
+          provider's billing portal, when the organization's billing setup is
+          complete;
+        - ``checkout`` (:class:`~transcodely.types.BillingCheckoutSession`): a
+          hosted checkout that saves a payment method and completes billing
+          setup in one step, when it is not. Nothing is charged at checkout.
+
+        Check ``res.HasField("checkout")``. Card details never touch this SDK.
+        Safe to call repeatedly. Refused with
+        :class:`~transcodely.APIError` (code ``billing_setup_unavailable``,
+        unavailable) when billing setup cannot be completed right now; nothing
+        is saved or charged then.
+        """
+        req = billing_pb2.CreateBillingPortalSessionRequest()
+        return self._t.unary(
+            _SERVICE,
+            "CreateBillingPortalSession",
+            req,
+            billing_pb2.CreateBillingPortalSessionResponse(),
+            opts,
+        )

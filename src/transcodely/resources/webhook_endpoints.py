@@ -170,6 +170,11 @@ class WebhookEndpoints:
         The previous secret stays valid for 24 h to drain in-flight deliveries.
         The returned endpoint includes the new plain-text ``secret`` — the only
         response besides :meth:`create` that exposes it.
+
+        Sent with an Idempotency-Key, so an automatic retry after a lost
+        response is refused with a :class:`~transcodely.ConflictError` instead
+        of rotating a second time (the rotation happened; its new secret is
+        lost, so rotate again to get one you can see).
         """
         req = webhook_pb2.RotateWebhookSecretRequest(id=id)
         res = self._t.unary(

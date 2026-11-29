@@ -23,7 +23,7 @@ import httpx
 import pytest
 from google.protobuf.descriptor_pool import Default as default_pool
 
-from transcodely import Transcodely, types
+from transcodely import InvalidRequestError, Transcodely, types
 from transcodely.resources.imports import Imports
 from transcodely.v1 import import_pb2
 
@@ -349,13 +349,13 @@ def test_facade_covers_every_rpc() -> None:
     }
     actual = {n for n in vars(Imports) if not n.startswith("_")}
     assert actual == expected
-    assert len(expected) == 10
+    assert len(expected) == 13
 
 
 def test_every_import_message_and_enum_is_re_exported_from_types() -> None:
     desc = import_pb2.DESCRIPTOR
     names = list(desc.message_types_by_name) + list(desc.enum_types_by_name)
-    assert len(names) == 34
+    assert len(names) == 49
     for name in names:
         assert name in types.__all__, f"{name} missing from transcodely.types.__all__"
         assert getattr(types, name) is getattr(import_pb2, name), name
@@ -373,3 +373,159 @@ def test_client_exposes_the_namespace() -> None:
     client = Transcodely(api_key="ak_test")
     assert isinstance(client.imports, Imports)
     assert client.imports is client.imports
+
+
+# ---- Source libraries (Vimeo): not available yet ------------------------------
+
+_VIMEO_TOKEN = "vimeo-personal-access-token-do-not-leak"
+
+
+def _unsupported() -> httpx.Response:
+    return httpx.Response(
+        400,
+        headers={"error-code": "parameter_unsupported", "x-request-id": "req_v"},
+        json={
+            "code": "invalid_argument",
+            "message": "Vimeo import is not available yet.",
+            "details": [
+                {
+                    "type": "transcodely.v1.ErrorDetails",
+                    "debug": {
+                        "code": "parameter_unsupported",
+                        "field_violations": [
+                            {
+                                "field": "source.type",
+                                "description": "Vimeo import is not available yet.",
+                            }
+                        ],
+                    },
+                }
+            ],
+        },
+    )
+
+
+def _raw_client(handler: Callable[[httpx.Request], httpx.Response]) -> Transcodely:
+    return Transcodely(
+        api_key="ak_test",
+        base_url=_BASE,
+        max_retries=3,
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+
+
+def test_preview_sends_the_vimeo_source_and_returns_the_preview() -> None:
+    preview = {
+        "account": {"id": "123", "name": "Ana", "plan": "pro"},
+        "folders": [{"id": "9", "name": "Course", "video_count": 2}],
+        "videos": [
+            {
+                "source_id": "111",
+                "title": "Lesson 1",
+                "importable": True,
+                "source_file": {"quality": "source", "is_original": True, "width": 1920},
+            },
+            {"source_id": "222", "importable": False, "reason": "no_download_access"},
+        ],
+        "counts": {"videos": 2, "importable": 1, "not_importable": {"no_download_access": 1}},
+    }
+    rec = Recorder({"Preview": {"preview": preview}})
+    p = _client(rec).imports.preview(
+        source={"type": "vimeo", "vimeo": {"access_token": _VIMEO_TOKEN, "folder_ids": ["9"]}}
+    )
+    assert rec.requests[0].url.path == _SVC + "Preview"
+    sent = rec.body()["source"]
+    assert sent["type"] == "vimeo"
+    assert sent["vimeo"]["access_token"] == _VIMEO_TOKEN
+    assert sent["vimeo"]["folder_ids"] == ["9"]
+    assert isinstance(p, import_pb2.ImportPreview)
+    assert p.account.name == "Ana"
+    assert p.videos[0].source_file.is_original is True
+    assert p.videos[1].reason == import_pb2.IMPORT_SOURCE_SKIP_REASON_NO_DOWNLOAD_ACCESS
+    assert p.counts.not_importable["no_download_access"] == 1
+
+
+@pytest.mark.parametrize("call", ["preview", "create", "update_source_credentials"])
+def test_vimeo_refusal_surfaces_once_without_the_access_token(call: str) -> None:
+    sent: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return _unsupported()
+
+    imports = _raw_client(handler).imports
+    vimeo = {"access_token": _VIMEO_TOKEN}
+    with pytest.raises(InvalidRequestError) as info:
+        if call == "preview":
+            imports.preview(source={"type": "vimeo", "vimeo": vimeo})
+        elif call == "create":
+            imports.create(source={"type": "vimeo", "vimeo": vimeo})
+        else:
+            imports.update_source_credentials(id="imp_a1b2c3d4e5f6", vimeo=vimeo)
+
+    err = info.value
+    assert len(sent) == 1
+    assert err.code == "parameter_unsupported"
+    assert str(err) == "Vimeo import is not available yet."
+    assert err.errors[0].field == "source.type"
+    for text in (str(err), repr(err), repr(err.raw), repr(err.errors)):
+        assert _VIMEO_TOKEN not in text
+
+
+def test_update_source_credentials_returns_the_import() -> None:
+    rec = Recorder({"UpdateSourceCredentials": {"import": {**_IMPORT_JSON, "status": "running"}}})
+    imp = _client(rec).imports.update_source_credentials(
+        id="imp_a1b2c3d4e5f6", vimeo={"access_token": _VIMEO_TOKEN}
+    )
+    assert rec.requests[0].url.path == _SVC + "UpdateSourceCredentials"
+    assert rec.requests[0].headers.get("idempotency-key")
+    body = rec.body()
+    assert body["id"] == "imp_a1b2c3d4e5f6"
+    assert body["vimeo"]["access_token"] == _VIMEO_TOKEN
+    assert imp.status == import_pb2.IMPORT_STATUS_RUNNING
+
+
+def test_export_mapping_sends_the_format_and_returns_the_file() -> None:
+    rec = Recorder(
+        {
+            "ExportMapping": {
+                "content_type": "application/json",
+                "filename": "imp_a1b2c3d4e5f6-mapping.json",
+                "content": "W10=",
+            }
+        }
+    )
+    res = _client(rec).imports.export_mapping("imp_a1b2c3d4e5f6", format="json")
+    assert rec.requests[0].url.path == _SVC + "ExportMapping"
+    assert rec.body() == {"id": "imp_a1b2c3d4e5f6", "format": "json"}
+    assert "idempotency-key" not in rec.requests[0].headers
+    assert res.content == b"[]"
+    assert res.filename.endswith(".json")
+
+
+def test_export_mapping_defaults_to_the_server_format() -> None:
+    rec = Recorder({"ExportMapping": {"content_type": "text/csv", "content": ""}})
+    _client(rec).imports.export_mapping("imp_a1b2c3d4e5f6")
+    # The codec prints every enum without presence, as the API's codec does;
+    # "unspecified" (0) is the server's default, csv.
+    assert rec.body() == {"id": "imp_a1b2c3d4e5f6", "format": "unspecified"}
+    with pytest.raises(ValueError, match="ImportMappingFormat"):
+        _client(rec).imports.export_mapping("imp_a1b2c3d4e5f6", format="xml")
+
+
+def test_new_pause_reasons_decode() -> None:
+    for wire, value in (
+        ("source_credentials_invalid", import_pb2.IMPORT_PAUSE_REASON_SOURCE_CREDENTIALS_INVALID),
+        ("source_credentials_expired", import_pb2.IMPORT_PAUSE_REASON_SOURCE_CREDENTIALS_EXPIRED),
+    ):
+        rec = Recorder({"Get": {"import": {**_IMPORT_JSON, "pause_reason": wire}}})
+        assert _client(rec).imports.get("imp_a1b2c3d4e5f6").pause_reason == value
+
+
+def test_export_mapping_takes_id_and_opts() -> None:
+    import inspect
+
+    params = list(inspect.signature(Imports.export_mapping).parameters)
+    assert params[:2] == ["self", "id"]
+    assert "opts" in params
+    assert "app_id" not in params

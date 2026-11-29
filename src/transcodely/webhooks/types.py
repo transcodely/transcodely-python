@@ -17,9 +17,9 @@ from typing import Any, Literal
 from google.protobuf.message import Message
 
 from ..resources._helpers import fill_from_dict
-from ..v1 import app_pb2, import_pb2, job_pb2, subtitles_pb2, video_pb2
+from ..v1 import app_pb2, import_pb2, job_pb2, subtitles_pb2, video_pb2, viewer_progress_pb2
 
-#: The 26 canonical event types the webhook system can emit, mirroring the API's
+#: The 27 canonical event types the webhook system can emit, mirroring the API's
 #: ``domain.WebhookEventTypes()``. The ``"*"`` wildcard is intentionally absent —
 #: it is a subscription value only, never the ``type`` of an emitted event. Used
 #: for annotations and documentation; the ``Event.type`` field is a plain ``str``
@@ -46,6 +46,7 @@ EventType = Literal[
     "video.insights.failed",
     "video.highlights.ready",
     "video.highlights.failed",
+    "video.viewer.completed",
     "app.created",
     "app.updated",
     "app.spend_limit_warning",
@@ -78,6 +79,10 @@ class Event:
     its ``pause_reason``). ``video.insights.ready``
     and ``video.insights.failed`` carry a :class:`~transcodely.TranscriptInsights`
     entry (requested with ``videos.generate_insights``), not a ``Video``.
+    ``video.viewer.completed`` carries the :class:`~transcodely.ViewerProgress`
+    record that became completed (``played_seconds``, ``percent_played``,
+    ``completed_at``, ...); de-duplicate on ``data.video_id`` + ``data.viewer_id``
+    or the event ``id``.
 
     The two spend-limit events (``app.spend_limit_warning`` and
     ``app.spend_limit_exceeded``) are the exception: they carry a notification
@@ -129,11 +134,13 @@ _NOTIFICATION_EVENT_TYPES = frozenset({"app.spend_limit_warning", "app.spend_lim
 
 #: Event types that share a resource prefix but carry a different resource:
 #: ``video.insights.ready`` / ``video.insights.failed`` deliver the
-#: ``TranscriptInsights`` entry requested with ``videos.generate_insights``, not
-#: a ``Video`` snapshot. Checked before the prefix table.
+#: ``TranscriptInsights`` entry requested with ``videos.generate_insights``, and
+#: ``video.viewer.completed`` the ``ViewerProgress`` record, not a ``Video``
+#: snapshot. Checked before the prefix table.
 EXACT_TYPE_DECODERS: dict[str, Decoder] = {
     "video.insights.ready": lambda d: fill_from_dict(subtitles_pb2.TranscriptInsights(), d),
     "video.insights.failed": lambda d: fill_from_dict(subtitles_pb2.TranscriptInsights(), d),
+    "video.viewer.completed": lambda d: fill_from_dict(viewer_progress_pb2.ViewerProgress(), d),
 }
 
 

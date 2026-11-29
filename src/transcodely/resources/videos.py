@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import builtins
 from collections.abc import Generator
+from datetime import datetime
 from typing import Any
 
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..streaming import watch
-from ..v1 import subtitles_pb2, video_pb2, video_text_track_pb2
+from ..v1 import (
+    playback_pb2,
+    subtitles_pb2,
+    video_pb2,
+    video_text_track_pb2,
+    viewer_progress_pb2,
+    viewer_progress_report_pb2,
+)
 from ._helpers import fill_from_dict
 
 _SERVICE = "transcodely.v1.VideoService"
@@ -397,6 +405,183 @@ class Videos:
         return self._t.unary(
             _SERVICE, "DeleteTextTrack", req, video_pb2.DeleteTextTrackResponse()
         ).video
+
+    # ---- Protected playback -------------------------------------------------
+
+    def create_playback_token(self, **kwargs: Any) -> playback_pb2.CreatePlaybackTokenResponse:
+        """Mint a playback token that lets one viewer watch this video in the hosted player.
+
+        Works for every visibility, private included. Call it from your server,
+        never from a browser. Pass ``video_id`` (required), plus optional
+        ``viewer_id`` (your own opaque id for the viewer, the token's ``sub``:
+        1 to 128 characters, no control characters; enables viewer progress;
+        not an email address or a name), ``expires_in`` (seconds, 60 to 86400,
+        default 14400), ``overlay_text`` (1 to 80 characters drawn over the
+        video), ``max_resolution`` (``"480p"`` ... ``"2160p"``) and
+        ``complete_at`` (0.1 to 1.0, default 0.9: the share the viewer must
+        play before their progress record is completed).
+
+        Returns the whole response: ``.token`` (``"ptk_..."``), ``.expires_at``
+        and ``.player_url`` (the player page with the token, ready for an
+        iframe ``src``). Tokens are not stored and cannot be revoked one by one:
+        rotate the signing key with ``expire_previous_in=0`` instead. The token
+        is signed with the app's newest active playback signing key; an app
+        without one gets a key created first (its secret is never shown).
+
+        To sign tokens without a network call, use
+        :func:`transcodely.sign_playback_token` with a key from
+        ``client.playback_signing_keys.create``. The response is a generated
+        protobuf message whose ``str()`` prints the token: do not log it.
+        """
+        req = fill_from_dict(playback_pb2.CreatePlaybackTokenRequest(), kwargs)
+        return self._t.unary(
+            _SERVICE, "CreatePlaybackToken", req, playback_pb2.CreatePlaybackTokenResponse()
+        )
+
+    # ---- Viewer progress ----------------------------------------------------
+
+    def get_viewer_progress(self, **kwargs: Any) -> viewer_progress_pb2.ViewerProgress:
+        """One viewer's progress through one video in the hosted player.
+
+        Pass ``video_id`` and ``viewer_id`` (the ``sub`` of the playback tokens
+        you issued for the viewer). Returns the
+        :class:`~transcodely.types.ViewerProgress`: ``position_seconds`` (where
+        the player resumes), ``played_seconds`` (seconds actually played, each
+        part counted once), ``percent_played``, ``complete_threshold``,
+        ``completed`` and ``completed_at``. Recorded only for player pages
+        opened with a playback token that carries a viewer id. Raises
+        :class:`~transcodely.NotFoundError` (code ``viewer_progress_not_found``)
+        when nothing has been recorded yet.
+        """
+        req = fill_from_dict(viewer_progress_pb2.GetViewerProgressRequest(), kwargs)
+        return self._t.unary(
+            _SERVICE, "GetViewerProgress", req, viewer_progress_pb2.GetViewerProgressResponse()
+        ).progress
+
+    def list_viewer_progress(
+        self,
+        *,
+        viewer_id: str | None = None,
+        video_id: str | None = None,
+        tag: str | None = None,
+        completed: bool | None = None,
+        updated_after: datetime | None = None,
+        app_id: str | None = None,
+        page_size: int | None = None,
+        opts: CallOptions | None = None,
+    ) -> Page[viewer_progress_pb2.ViewerProgress]:
+        """Progress records in the app, most recently updated first.
+
+        Pass exactly one of ``viewer_id`` (that viewer's records), ``video_id``
+        (every viewer's record of that video) or ``tag`` (every viewer's records
+        of the videos carrying the tag, at most 200 videos). ``completed`` and
+        ``updated_after`` narrow the list; ``page_size`` is 1 to 100 (default
+        20). A record a viewer is still playing moves to the front when it is
+        updated, so it can appear twice or be missed during one walk; for a
+        consistent copy of many records use :meth:`create_progress_export`.
+        """
+
+        def fetch(cursor: str | None) -> PageContents[viewer_progress_pb2.ViewerProgress]:
+            req = viewer_progress_pb2.ListViewerProgressRequest()
+            if viewer_id is not None:
+                req.viewer_id = viewer_id
+            if video_id is not None:
+                req.video_id = video_id
+            if tag is not None:
+                req.tag = tag
+            if completed is not None:
+                req.completed = completed
+            if updated_after is not None:
+                req.updated_after.FromDatetime(updated_after)
+            if app_id is not None:
+                req.app_id = app_id
+            if page_size is not None:
+                req.page_size = page_size
+            if cursor is not None:
+                req.page_token = cursor
+            res = self._t.unary(
+                _SERVICE,
+                "ListViewerProgress",
+                req,
+                viewer_progress_pb2.ListViewerProgressResponse(),
+                opts,
+            )
+            return PageContents(items=list(res.progress), next_cursor=res.next_page_token or None)
+
+        return Page(fetch)
+
+    def delete_viewer_data(self, **kwargs: Any) -> viewer_progress_pb2.DeleteViewerDataResponse:
+        """Delete every progress record of one viewer in the app, for an erasure request.
+
+        Pass ``viewer_id``, plus optional ``app_id``. Returns the whole response;
+        ``.deleted_count`` is how many records were deleted (0 is not an error).
+        Works for a suspended app too. Ready progress exports that cover one of
+        the viewer's videos are withdrawn (they become ``"expired"``), and
+        exports still being built are built again without the viewer. A player
+        page still open with a valid playback token can record the viewer again
+        until that token expires.
+        """
+        req = fill_from_dict(viewer_progress_pb2.DeleteViewerDataRequest(), kwargs)
+        return self._t.unary(
+            _SERVICE, "DeleteViewerData", req, viewer_progress_pb2.DeleteViewerDataResponse()
+        )
+
+    def summarize_viewer_progress(
+        self, **kwargs: Any
+    ) -> viewer_progress_report_pb2.ViewerProgressSummary:
+        """A progress roll-up across a set of videos (a course).
+
+        Pass exactly one of ``tag`` (every video in the app carrying it, at most
+        200) or ``video_ids`` (1 to 200), plus optional ``app_id``. Returns the
+        :class:`~transcodely.types.ViewerProgressSummary`: ``video_count``,
+        ``viewer_count``, ``viewers_completed_all`` and one entry per video
+        (``viewers``, ``completed``, ``average_percent_played``). Progress counts
+        what was played; it does not measure attention.
+        """
+        req = fill_from_dict(viewer_progress_report_pb2.SummarizeViewerProgressRequest(), kwargs)
+        return self._t.unary(
+            _SERVICE,
+            "SummarizeViewerProgress",
+            req,
+            viewer_progress_report_pb2.SummarizeViewerProgressResponse(),
+        ).summary
+
+    def create_progress_export(self, **kwargs: Any) -> viewer_progress_report_pb2.ProgressExport:
+        """Start a CSV export of progress records, built in the background.
+
+        Pass exactly one of ``video_id`` or ``tag``, plus optional
+        ``updated_after`` (an RFC 3339 string) and ``app_id``. Returns the
+        :class:`~transcodely.types.ProgressExport` in ``"pending"``: poll
+        :meth:`get_progress_export` until it is ``"ready"``, then download
+        ``download_url``. At most 5 exports per app per hour; a sixth is refused
+        with :class:`~transcodely.RateLimitError` (code
+        ``progress_export_rate_limited``) after the SDK's automatic retries.
+        """
+        req = fill_from_dict(viewer_progress_report_pb2.CreateProgressExportRequest(), kwargs)
+        return self._t.unary(
+            _SERVICE,
+            "CreateProgressExport",
+            req,
+            viewer_progress_report_pb2.CreateProgressExportResponse(),
+        ).export
+
+    def get_progress_export(
+        self, id: str, opts: CallOptions | None = None
+    ) -> viewer_progress_report_pb2.ProgressExport:
+        """Fetch a progress export (``pex_...``).
+
+        While it is ``"ready"`` it carries ``download_url``, valid for one hour
+        and made fresh on every call. Treat that link like a password: the file
+        holds your viewer ids. The file is deleted 7 days after it was built.
+        """
+        req = viewer_progress_report_pb2.GetProgressExportRequest(id=id)
+        return self._t.unary(
+            _SERVICE,
+            "GetProgressExport",
+            req,
+            viewer_progress_report_pb2.GetProgressExportResponse(),
+            opts,
+        ).export
 
     def get_free_trial(self) -> video_pb2.FreeTrial:
         """The caller's organization's free captions trial.

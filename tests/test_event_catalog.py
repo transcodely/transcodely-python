@@ -43,6 +43,7 @@ CANONICAL_EVENT_TYPES = {
     "video.insights.failed",
     "video.highlights.ready",
     "video.highlights.failed",
+    "video.viewer.completed",
     "app.created",
     "app.updated",
     "app.spend_limit_warning",
@@ -64,11 +65,11 @@ def test_event_type_literal_matches_api_catalog() -> None:
     assert set(get_args(EventType)) == CANONICAL_EVENT_TYPES
 
 
-def test_catalog_has_exactly_26_types() -> None:
+def test_catalog_has_exactly_27_types() -> None:
     types = get_args(EventType)
-    assert len(types) == 26
+    assert len(types) == 27
     # No accidental duplicates in the literal.
-    assert len(set(types)) == 26
+    assert len(set(types)) == 27
 
 
 def test_job_updated_is_not_in_catalog() -> None:

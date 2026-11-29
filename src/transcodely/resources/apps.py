@@ -24,6 +24,27 @@ class Apps:
         req = app_pb2.GetAppRequest(id=id)
         return self._t.unary(_SERVICE, "Get", req, app_pb2.GetAppResponse(), opts).app
 
+    def get_effective_limits(
+        self, id: str, opts: CallOptions | None = None
+    ) -> app_pb2.AppEffectiveLimits | None:
+        """What a new job or video on this app may ask for right now.
+
+        The job-shape limits of the app's plan, or the free tier's while its
+        organization has no usable payment method or an unpaid invoice:
+        ``max_output_duration_seconds`` (absent: no limit),
+        ``allowed_quality_tiers`` (empty: every tier) and ``free_tier``. While
+        ``free_tier`` is true, a hosted video longer than the limit is
+        processed up to that length and carries ``Video.truncation``; a
+        ``jobs.create`` job that long is refused with
+        ``output_duration_limit_exceeded``.
+
+        Calls the same ``AppService.Get`` as :meth:`get` (which returns only
+        the app). Returns ``None`` when the API could not read the limits.
+        """
+        req = app_pb2.GetAppRequest(id=id)
+        res = self._t.unary(_SERVICE, "Get", req, app_pb2.GetAppResponse(), opts)
+        return res.effective_limits if res.HasField("effective_limits") else None
+
     def update(self, **kwargs: Any) -> app_pb2.App:
         req = fill_from_dict(app_pb2.UpdateAppRequest(), kwargs)
         return self._t.unary(_SERVICE, "Update", req, app_pb2.UpdateAppResponse()).app
@@ -65,6 +86,17 @@ class Apps:
         return self._t.unary(_SERVICE, "EnableHosting", req, app_pb2.EnableHostingResponse())
 
     def update_hosting_config(self, **kwargs: Any) -> app_pb2.UpdateHostingConfigResponse:
+        """Merge changes into an app's hosting configuration.
+
+        Pass ``id`` and ``hosting_config`` (a dict of the fields to change).
+        ``hosting_config["allowed_embed_domains"]`` lists the sites allowed to
+        embed the app's hosted player (up to 20 hostnames, optionally ``*.``
+        for subdomains or ``:port``); a non-empty list replaces the stored one
+        and an empty list leaves it unchanged. Pass
+        ``clear_allowed_embed_domains=True`` (with no ``hosting_config``, so no
+        other setting is sent) to empty it, so any site may embed the player
+        again.
+        """
         req = fill_from_dict(app_pb2.UpdateHostingConfigRequest(), kwargs)
         return self._t.unary(
             _SERVICE, "UpdateHostingConfig", req, app_pb2.UpdateHostingConfigResponse()

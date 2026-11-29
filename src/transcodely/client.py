@@ -19,6 +19,7 @@ from .resources.jobs import Jobs
 from .resources.memberships import Memberships
 from .resources.organizations import Organizations
 from .resources.origins import Origins
+from .resources.playback_signing_keys import PlaybackSigningKeys
 from .resources.presets import Presets
 from .resources.users import Users
 from .resources.videos import Videos
@@ -76,6 +77,7 @@ class Transcodely:
         self._webhook_endpoints: WebhookEndpoints | None = None
         self._events: Events | None = None
         self._billing: Billing | None = None
+        self._playback_signing_keys: PlaybackSigningKeys | None = None
 
     def close(self) -> None:
         self._transport.close()
@@ -128,6 +130,13 @@ class Transcodely:
         if self._imports is None:
             self._imports = Imports(self._transport)
         return self._imports
+
+    @property
+    def playback_signing_keys(self) -> PlaybackSigningKeys:
+        """Playback signing keys: the secrets that sign playback tokens."""
+        if self._playback_signing_keys is None:
+            self._playback_signing_keys = PlaybackSigningKeys(self._transport)
+        return self._playback_signing_keys
 
     @property
     def apps(self) -> Apps:

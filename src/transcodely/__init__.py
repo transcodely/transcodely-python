@@ -47,6 +47,7 @@ from .errors import (
     WebhookTimestampError,
 )
 from .pagination import Page, PageContents
+from .playback_tokens import sign_playback_token
 
 # Headline message classes — most callers reach for these. Everything else lives
 # in :mod:`transcodely.types`.
@@ -93,8 +94,11 @@ from .types import (
     OutputSpec,
     OutputStatus,
     PaymentMethodState,
+    PlaybackSigningKey,
     Preset,
     PresetVariant,
+    ProgressExport,
+    ProgressExportStatus,
     Resolution,
     StorageEvent,
     StorageEventSource,
@@ -117,7 +121,11 @@ from .types import (
     VideoRendition,
     VideoTextTrack,
     VideoTextTrackStatus,
+    VideoTruncation,
+    VideoTruncationReason,
     VideoVariant,
+    ViewerProgress,
+    ViewerProgressSummary,
     WatchEventType,
     WatchJobResponse,
     WatchVideoResponse,
@@ -201,9 +209,12 @@ __all__ = [
     "PageContents",
     "PaymentMethodState",
     "PermissionError",
+    "PlaybackSigningKey",
     "PreconditionError",
     "Preset",
     "PresetVariant",
+    "ProgressExport",
+    "ProgressExportStatus",
     "RateLimitError",
     "Resolution",
     "StorageEvent",
@@ -229,7 +240,11 @@ __all__ = [
     "VideoRendition",
     "VideoTextTrack",
     "VideoTextTrackStatus",
+    "VideoTruncation",
+    "VideoTruncationReason",
     "VideoVariant",
+    "ViewerProgress",
+    "ViewerProgressSummary",
     "WatchEventType",
     "WatchJobResponse",
     "WatchVideoResponse",
@@ -243,5 +258,6 @@ __all__ = [
     "WebhookTimestampError",
     "Webhooks",
     "construct_event",
+    "sign_playback_token",
     "verify_signature",
 ]

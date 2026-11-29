@@ -79,16 +79,18 @@ class CheckSlugResponse(_message.Message):
     def __init__(self, available: bool = ..., normalized_slug: _Optional[str] = ..., reason: _Optional[str] = ..., message: _Optional[str] = ...) -> None: ...
 
 class CreateOrganizationRequest(_message.Message):
-    __slots__ = ("slug", "display_name", "billing_email", "currency")
+    __slots__ = ("slug", "display_name", "billing_email", "currency", "signup_attribution")
     SLUG_FIELD_NUMBER: _ClassVar[int]
     DISPLAY_NAME_FIELD_NUMBER: _ClassVar[int]
     BILLING_EMAIL_FIELD_NUMBER: _ClassVar[int]
     CURRENCY_FIELD_NUMBER: _ClassVar[int]
+    SIGNUP_ATTRIBUTION_FIELD_NUMBER: _ClassVar[int]
     slug: str
     display_name: str
     billing_email: str
     currency: str
-    def __init__(self, slug: _Optional[str] = ..., display_name: _Optional[str] = ..., billing_email: _Optional[str] = ..., currency: _Optional[str] = ...) -> None: ...
+    signup_attribution: SignupAttribution
+    def __init__(self, slug: _Optional[str] = ..., display_name: _Optional[str] = ..., billing_email: _Optional[str] = ..., currency: _Optional[str] = ..., signup_attribution: _Optional[_Union[SignupAttribution, _Mapping]] = ...) -> None: ...
 
 class CreateOrganizationResponse(_message.Message):
     __slots__ = ("organization",)
@@ -139,3 +141,17 @@ class ListOrganizationsResponse(_message.Message):
     organizations: _containers.RepeatedCompositeFieldContainer[Organization]
     pagination: _common_pb2.PaginationResponse
     def __init__(self, organizations: _Optional[_Iterable[_Union[Organization, _Mapping]]] = ..., pagination: _Optional[_Union[_common_pb2.PaginationResponse, _Mapping]] = ...) -> None: ...
+
+class SignupAttribution(_message.Message):
+    __slots__ = ("utm_source", "utm_medium", "utm_campaign", "landing_path", "referrer_host")
+    UTM_SOURCE_FIELD_NUMBER: _ClassVar[int]
+    UTM_MEDIUM_FIELD_NUMBER: _ClassVar[int]
+    UTM_CAMPAIGN_FIELD_NUMBER: _ClassVar[int]
+    LANDING_PATH_FIELD_NUMBER: _ClassVar[int]
+    REFERRER_HOST_FIELD_NUMBER: _ClassVar[int]
+    utm_source: str
+    utm_medium: str
+    utm_campaign: str
+    landing_path: str
+    referrer_host: str
+    def __init__(self, utm_source: _Optional[str] = ..., utm_medium: _Optional[str] = ..., utm_campaign: _Optional[str] = ..., landing_path: _Optional[str] = ..., referrer_host: _Optional[str] = ...) -> None: ...

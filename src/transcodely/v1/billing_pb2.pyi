@@ -183,6 +183,16 @@ class BillingPortalSession(_message.Message):
     session_token: str
     def __init__(self, object: _Optional[str] = ..., url: _Optional[str] = ..., expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., session_token: _Optional[str] = ...) -> None: ...
 
+class BillingCheckoutSession(_message.Message):
+    __slots__ = ("object", "url", "expires_at")
+    OBJECT_FIELD_NUMBER: _ClassVar[int]
+    URL_FIELD_NUMBER: _ClassVar[int]
+    EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
+    object: str
+    url: str
+    expires_at: _timestamp_pb2.Timestamp
+    def __init__(self, object: _Optional[str] = ..., url: _Optional[str] = ..., expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+
 class Budget(_message.Message):
     __slots__ = ("object", "org_id", "amount_eur", "spent_eur", "used_percent", "period_start", "period_end", "alert_steps", "notified_steps", "currency")
     OBJECT_FIELD_NUMBER: _ClassVar[int]
@@ -306,10 +316,12 @@ class CreateBillingPortalSessionRequest(_message.Message):
     def __init__(self) -> None: ...
 
 class CreateBillingPortalSessionResponse(_message.Message):
-    __slots__ = ("session",)
+    __slots__ = ("session", "checkout")
     SESSION_FIELD_NUMBER: _ClassVar[int]
+    CHECKOUT_FIELD_NUMBER: _ClassVar[int]
     session: BillingPortalSession
-    def __init__(self, session: _Optional[_Union[BillingPortalSession, _Mapping]] = ...) -> None: ...
+    checkout: BillingCheckoutSession
+    def __init__(self, session: _Optional[_Union[BillingPortalSession, _Mapping]] = ..., checkout: _Optional[_Union[BillingCheckoutSession, _Mapping]] = ...) -> None: ...
 
 class GetBudgetRequest(_message.Message):
     __slots__ = ()

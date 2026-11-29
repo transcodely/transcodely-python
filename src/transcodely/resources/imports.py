@@ -185,6 +185,71 @@ class Imports:
             self._t.unary(_SERVICE, "Cancel", req, import_pb2.CancelImportResponse(), opts)
         )
 
+    # ---- Source libraries (Vimeo): not available yet ------------------------
+
+    def preview(self, **kwargs: Any) -> import_pb2.ImportPreview:
+        """Preview an import of a source library. **Not available yet.**
+
+        Vimeo import is not available yet: the API refuses every request with
+        a ``vimeo`` source with :class:`~transcodely.InvalidRequestError` (code
+        ``parameter_unsupported``, "Vimeo import is not available yet.") before
+        anything is stored or Vimeo is called, and a ``urls`` source has
+        nothing to preview. The method exists so the SDK covers the API.
+
+        Pass ``source`` (``{"type": "vimeo", "vimeo": {"access_token": ...,
+        "folder_ids": [...]}}``), plus optional ``defaults`` and ``app_id``.
+        Would return the :class:`~transcodely.types.ImportPreview`. The access
+        token is write-only: never returned, never put in an error by this SDK.
+        """
+        req = fill_from_dict(import_pb2.PreviewImportRequest(), kwargs)
+        return self._t.unary(_SERVICE, "Preview", req, import_pb2.PreviewImportResponse()).preview
+
+    def update_source_credentials(self, **kwargs: Any) -> import_pb2.Import:
+        """Replace an import's source credential. **Not available yet.**
+
+        Vimeo import is not available yet; the API refuses this with
+        :class:`~transcodely.InvalidRequestError` (code
+        ``parameter_unsupported``). Pass ``id`` and ``vimeo``
+        (``{"access_token": ...}``), plus optional ``app_id``. Would return the
+        import, ``"running"`` again if it was paused for its credential.
+        """
+        req = fill_from_dict(import_pb2.UpdateImportSourceCredentialsRequest(), kwargs)
+        return _import_of(
+            self._t.unary(
+                _SERVICE,
+                "UpdateSourceCredentials",
+                req,
+                import_pb2.UpdateImportSourceCredentialsResponse(),
+            )
+        )
+
+    def export_mapping(
+        self,
+        id: str,
+        *,
+        format: int | str | None = None,
+        opts: CallOptions | None = None,
+    ) -> import_pb2.ExportImportMappingResponse:
+        """Download an import's mapping of source videos to created videos.
+
+        One row per item: source id and URL, Transcodely video id, player URL
+        and embed code, status. Built for swapping embeds after a
+        source-library (Vimeo) import, which is **not available yet**; the call
+        itself is not gated. ``format`` is ``"csv"`` (the default) or
+        ``"json"``. Returns the
+        whole response: ``.content`` (the file's bytes), ``.content_type`` and
+        ``.filename``.
+        """
+        req = import_pb2.ExportImportMappingRequest(id=id)
+        if format is not None:
+            req.format = cast(
+                "import_pb2.ImportMappingFormat",
+                resolve_enum(format, import_pb2.ImportMappingFormat.DESCRIPTOR),
+            )
+        return self._t.unary(
+            _SERVICE, "ExportMapping", req, import_pb2.ExportImportMappingResponse(), opts
+        )
+
     def list_items(
         self,
         id: str,
