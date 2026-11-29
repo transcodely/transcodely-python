@@ -17,10 +17,10 @@ The responses that carry a secret are generated protobuf messages, whose
 
 from __future__ import annotations
 
-import builtins
 from typing import Any
 
 from .._transport.transport import CallOptions, Transport
+from ..pagination import Page, PageContents
 from ..v1 import playback_pb2
 from ._helpers import fill_from_dict
 
@@ -58,20 +58,28 @@ class PlaybackSigningKeys:
         *,
         app_id: str | None = None,
         opts: CallOptions | None = None,
-    ) -> builtins.list[playback_pb2.PlaybackSigningKey]:
+    ) -> Page[playback_pb2.PlaybackSigningKey]:
         """An app's playback signing keys, newest first, expired ones included (at most 100).
+
+        Returns a :class:`~transcodely.Page` like every other list. The RPC has
+        no pagination (it returns every key, at most 100), so the page is
+        always the only one: ``next_cursor`` is ``None``.
 
         Secrets are never returned; ``secret_hint`` shows the last four
         characters. ``status`` is ``"active"``, ``"expiring"`` (after a rotation,
         until ``expires_at``) or ``"expired"``.
         """
-        req = playback_pb2.ListPlaybackSigningKeysRequest()
-        if app_id is not None:
-            req.app_id = app_id
-        res = self._t.unary(
-            _SERVICE, "List", req, playback_pb2.ListPlaybackSigningKeysResponse(), opts
-        )
-        return list(res.keys)
+
+        def fetch(_cursor: str | None) -> PageContents[playback_pb2.PlaybackSigningKey]:
+            req = playback_pb2.ListPlaybackSigningKeysRequest()
+            if app_id is not None:
+                req.app_id = app_id
+            res = self._t.unary(
+                _SERVICE, "List", req, playback_pb2.ListPlaybackSigningKeysResponse(), opts
+            )
+            return PageContents(items=list(res.keys), next_cursor=None)
+
+        return Page(fetch)
 
     def rotate(
         self,

@@ -14,7 +14,14 @@ import pytest
 from google.protobuf.descriptor_pool import Default as default_pool
 
 from tests._wire import Recorder, client, error
-from transcodely import ConflictError, PreconditionError, Transcodely, TranscodelyError, types
+from transcodely import (
+    ConflictError,
+    Page,
+    PreconditionError,
+    Transcodely,
+    TranscodelyError,
+    types,
+)
 from transcodely._transport import transport as transport_mod
 from transcodely.resources.playback_signing_keys import PlaybackSigningKeys
 from transcodely.v1 import playback_pb2
@@ -57,8 +64,17 @@ def test_create_returns_key_and_the_one_time_secret() -> None:
 
 def test_list_returns_the_keys() -> None:
     expiring = {**_KEY, "id": "psk_old0000000000", "status": "expiring"}
-    rec = Recorder({"List": {"keys": [_KEY, expiring]}})
-    keys = client(rec).playback_signing_keys.list(app_id="app_k1l2m3n4o5")
+    rec = Recorder({"List": [{"keys": [_KEY, expiring]}, {"keys": [_KEY, expiring]}]})
+    page = client(rec).playback_signing_keys.list(app_id="app_k1l2m3n4o5")
+    # A Page like every other list (and like JS / Go); the RPC has no
+    # pagination, so it is always a single page.
+    assert isinstance(page, Page)
+    keys = page.items
+    assert page.next_cursor is None
+    assert len(rec.requests) == 1
+    # Walking every page stops after the one page.
+    assert [k.id for k in page.auto_paging_iter()] == [k.id for k in keys]
+    assert len(rec.requests) == 2
 
     assert rec.path() == _SVC + "List"
     assert rec.body() == {"app_id": "app_k1l2m3n4o5"}
@@ -69,7 +85,7 @@ def test_list_returns_the_keys() -> None:
 
 def test_list_without_app_id_sends_an_empty_request() -> None:
     rec = Recorder({"List": {"keys": []}})
-    assert client(rec).playback_signing_keys.list() == []
+    assert client(rec).playback_signing_keys.list().items == []
     assert rec.body() == {}
 
 
@@ -192,6 +208,36 @@ def test_a_retry_after_a_lost_response_is_refused_not_repeated(method: str) -> N
             c.playback_signing_keys.rotate("psk_a1b2c3d4e5f6g7")
     assert len(seen_keys) == 2, "the replay refusal must not be retried"
     assert seen_keys[0] and seen_keys[0] == seen_keys[1]
+
+
+def test_create_playback_token_sends_no_idempotency_key() -> None:
+    # Minting a token has no side effect worth deduplicating (tokens are not
+    # stored), so it carries no key: the API then neither stores the minted
+    # token in its idempotency records nor answers a retry with a conflict.
+    rec = Recorder({"CreatePlaybackToken": {"token": "ptk_a.b.c"}})
+    client(rec).videos.create_playback_token(video_id="vid_a1b2c3d4e5f6g7")
+    assert "idempotency-key" not in rec.requests[0].headers
+
+
+def test_create_playback_token_retried_unavailable_yields_a_token() -> None:
+    rec = Recorder(
+        {
+            "CreatePlaybackToken": [
+                error(503, "unavailable", "try again"),
+                {"token": "ptk_fresh.claims.sig"},
+            ]
+        }
+    )
+    res = client(rec, max_retries=2).videos.create_playback_token(video_id="vid_a1b2c3d4e5f6g7")
+    assert res.token == "ptk_fresh.claims.sig"
+    assert len(rec.requests) == 2
+    assert all("idempotency-key" not in r.headers for r in rec.requests)
+
+
+def test_other_creates_keep_their_idempotency_key() -> None:
+    for method in ("Create", "CreatePlaybackSigningKey", "CreateProgressExport", "CreateJob"):
+        assert transport_mod._is_write(method), method
+    assert not transport_mod._is_write("CreatePlaybackToken")
 
 
 def test_rotate_is_a_write_for_the_transport() -> None:

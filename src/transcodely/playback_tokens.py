@@ -48,7 +48,6 @@ MAX_PLAYBACK_TOKEN_LIFETIME = 86400
 PLAYBACK_TOKEN_MAX_RESOLUTIONS = ("480p", "720p", "1080p", "1440p", "2160p")
 
 _TOKEN_PREFIX = "ptk_"
-_SECRET_PREFIX = "pss_"
 _MAX_KEY_ID_BYTES = 64
 _MAX_VIEWER_ID_CHARS = 128
 _MAX_VIEWER_ID_JSON_BYTES = 512
@@ -74,7 +73,7 @@ def sign_playback_token(
     secret: str,
     video_id: str,
     viewer_id: str | None = None,
-    expires_in: int = DEFAULT_PLAYBACK_TOKEN_LIFETIME,
+    expires_in: int | None = DEFAULT_PLAYBACK_TOKEN_LIFETIME,
     overlay_text: str | None = None,
     max_resolution: str | None = None,
     complete_at: float | None = None,
@@ -95,7 +94,7 @@ def sign_playback_token(
             characters. Enables server-side viewer progress. Not an email address
             or a name: anyone who sees the token can read it.
         expires_in: Lifetime in seconds, 60 to 86400. Default 14400 (4 hours).
-            Playback that runs past the expiry stops.
+            ``None`` means the default. Playback that runs past the expiry stops.
         overlay_text: Text drawn over the video (the token's ``ovl``), 1 to 80
             characters. A visible deterrent, not DRM; readable from the token.
         max_resolution: Highest rendition the player may pick (the token's
@@ -120,14 +119,11 @@ def sign_playback_token(
     _require_text("key_id", key_id)
     if len(key_id.encode("utf-8")) > _MAX_KEY_ID_BYTES:
         raise ValueError(f"playback token: key_id must be at most {_MAX_KEY_ID_BYTES} bytes")
-    if key_id.startswith(_SECRET_PREFIX):
-        # The kid is readable by anyone holding the token: never put a secret there.
-        raise ValueError(
-            "playback token: key_id looks like a secret (pss_...); pass the key id (psk_...)"
-        )
     _require_text("secret", secret)
     _require_text("video_id", video_id)
 
+    if expires_in is None:
+        expires_in = DEFAULT_PLAYBACK_TOKEN_LIFETIME
     if isinstance(expires_in, bool) or not isinstance(expires_in, int):
         raise TypeError("playback token: expires_in must be an int number of seconds")
     if not MIN_PLAYBACK_TOKEN_LIFETIME <= expires_in <= MAX_PLAYBACK_TOKEN_LIFETIME:
@@ -234,7 +230,7 @@ def _json_string(value: str) -> str:
         short = _SHORT_ESCAPES.get(c)
         if short is not None:
             out.append(short)
-        elif ord(c) < 0x20 or c in "  ":
+        elif ord(c) < 0x20 or c in "\u2028\u2029":
             out.append(f"\\u{ord(c):04x}")
         else:
             out.append(c)

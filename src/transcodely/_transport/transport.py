@@ -82,7 +82,17 @@ _WRITE_PREFIXES = (
 )
 
 
+# Writes that are safe to repeat and carry no Idempotency-Key, so an automatic
+# retry after a lost response gets a fresh result instead of a replay
+# conflict. VideoService.CreatePlaybackToken mints a token that is never
+# stored; with a key the API would also keep the minted token in its
+# idempotency records.
+_UNKEYED_WRITES = frozenset({"CreatePlaybackToken"})
+
+
 def _is_write(method_name: str) -> bool:
+    if method_name in _UNKEYED_WRITES:
+        return False
     return any(method_name.startswith(p) for p in _WRITE_PREFIXES)
 
 

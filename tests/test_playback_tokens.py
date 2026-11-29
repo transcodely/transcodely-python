@@ -95,7 +95,7 @@ def test_escaping_and_non_ascii_match_the_server() -> None:
     # literal), and cmp 1.0 is written "1" as Go writes it.
     token = _sign(
         expires_in=60,
-        viewer_id="u/ß<日>& 😀",
+        viewer_id="u/ß<日>&\u2028😀",
         overlay_text='Ana "A" <a&b>\n\t\b\f\x01\x7f\u0085/é',
         max_resolution="2160p",
         complete_at=1.0,
@@ -184,7 +184,7 @@ def test_limits_count_code_points_not_utf16_units_or_bytes() -> None:
         ({"viewer_id": "a" * 129}, "viewer_id must be 1 to 128 characters"),
         ({"viewer_id": ""}, "viewer_id must be 1 to 128 characters"),
         # 128 characters, but U+2028 is 6 bytes of JSON each: 768 > 512.
-        ({"viewer_id": " " * 128}, "longer than 512 bytes once JSON-encoded"),
+        ({"viewer_id": "\u2028" * 128}, "longer than 512 bytes once JSON-encoded"),
         ({"viewer_id": "a\u0000b"}, "viewer_id must not contain control characters"),
         ({"viewer_id": "a\u007fb"}, "viewer_id must not contain control characters"),
         ({"viewer_id": "a\u0085b"}, "viewer_id must not contain control characters"),
@@ -203,7 +203,6 @@ def test_limits_count_code_points_not_utf16_units_or_bytes() -> None:
         ({"complete_at": float("nan")}, "complete_at must be a number from 0.1 to 1.0"),
         ({"key_id": ""}, "key_id is required"),
         ({"key_id": "psk_" + "a" * 61}, "key_id must be at most 64 bytes"),
-        ({"key_id": SECRET}, "key_id looks like a secret"),
         ({"secret": ""}, "secret is required"),
         ({"secret": "pss_\ud800"}, "secret is not valid UTF-8"),
         ({"video_id": ""}, "video_id is required"),
@@ -236,7 +235,7 @@ def test_wrong_types_are_refused(kwargs: dict[str, Any]) -> None:
 
 _BAD_INPUTS: list[dict[str, Any]] = [
     {"viewer_id": "a" * 129},
-    {"viewer_id": " " * 128},
+    {"viewer_id": "\u2028" * 128},
     {"viewer_id": "a\u0000"},
     {"viewer_id": "a\ud800"},
     {"overlay_text": ""},
@@ -269,10 +268,20 @@ def test_errors_about_the_secret_never_echo_it() -> None:
     assert info.value.__cause__ is None
     assert info.value.__context__ is None
 
-    # A secret pasted into key_id would be readable by anyone holding the token.
-    with pytest.raises(ValueError) as info:
-        _sign(key_id=SECRET)
-    _assert_secret_absent(info.value, SECRET)
+
+def test_key_id_is_not_checked_for_a_prefix() -> None:
+    # Like the server's Sign and the JS / Go signers: any non-empty key id of
+    # at most 64 bytes is accepted, whatever it starts with.
+    _, claims, _ = _parts(_sign(key_id="pss_not_a_key_id"))
+    header, _, _ = _parts(_sign(key_id="pss_not_a_key_id"))
+    assert json.loads(header)["kid"] == "pss_not_a_key_id"
+    assert json.loads(claims)["vid"] == VIDEO_ID
+
+
+def test_expires_in_none_means_the_default_lifetime() -> None:
+    _, claims, _ = _parts(_sign(expires_in=None))
+    assert json.loads(claims)["exp"] == NOW + 14400
+    assert _sign(expires_in=None) == _sign()
 
 
 def _assert_secret_absent(exc: BaseException, secret: str) -> None:

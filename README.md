@@ -273,6 +273,7 @@ client.videos          # upload helpers, multipart, create_from_url, get / list 
                        #   + summarize_viewer_progress / create_progress_export / get_progress_export
 client.playback_signing_keys  # create / list / rotate / delete
 client.imports         # create / add_items / get / list / start / update / pause / resume / cancel / list_items
+                       #   + preview / update_source_credentials / export_mapping (Vimeo import: not available yet)
 client.presets         # create / get / get_by_slug / list / update / duplicate / archive
 client.origins         # create / get / list / update / validate / archive
 client.ingest_rules    # create / get / list / update / delete / list_events / test / replay_event
