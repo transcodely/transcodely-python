@@ -111,7 +111,7 @@ def test_whole_video_has_no_truncation() -> None:
     assert not client(rec).videos.get("vid_a1b2c3d4e5f6g7").HasField("truncation")
 
 
-def test_create_payment_setup_returns_the_checkout() -> None:
+def test_create_billing_session_returns_the_checkout() -> None:
     rec = Recorder(
         {
             "CreateBillingPortalSession": {
@@ -124,7 +124,7 @@ def test_create_payment_setup_returns_the_checkout() -> None:
         }
     )
     c = client(rec)
-    res = c.billing.create_payment_setup()
+    res = c.billing.create_billing_session()
     assert res.HasField("checkout")
     assert not res.HasField("session")
     assert res.checkout.url == "https://checkout.example/abc"
@@ -132,9 +132,9 @@ def test_create_payment_setup_returns_the_checkout() -> None:
     assert c.billing.create_portal_session().url == ""
 
 
-def test_create_payment_setup_returns_the_portal_session() -> None:
+def test_create_billing_session_returns_the_portal_session() -> None:
     rec = Recorder({"CreateBillingPortalSession": {"session": {"url": "https://portal.example/s"}}})
-    res = client(rec).billing.create_payment_setup()
+    res = client(rec).billing.create_billing_session()
     assert res.HasField("session")
     assert res.session.url == "https://portal.example/s"
 
@@ -143,7 +143,7 @@ def test_billing_setup_unavailable_surfaces_after_retries() -> None:
     refusal = error(503, "unavailable", "We could not finish", "billing_setup_unavailable")
     rec = Recorder({"CreateBillingPortalSession": [refusal, refusal]})
     with pytest.raises(APIError) as info:
-        client(rec, max_retries=1).billing.create_payment_setup()
+        client(rec, max_retries=1).billing.create_billing_session()
     assert info.value.code == "billing_setup_unavailable"
     assert len(rec.requests) == 2
 

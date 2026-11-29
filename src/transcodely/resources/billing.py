@@ -246,6 +246,12 @@ class Billing:
     ) -> billing_pb2.BillingPortalSession:
         """Create a session for the payment provider's hosted billing portal.
 
+        .. deprecated::
+            Use :meth:`create_billing_session`, which returns the whole
+            response: the portal ``session`` or the ``checkout``. This method
+            returns an EMPTY session (no ``url``) when the API answers with a
+            checkout, i.e. while the organization's billing setup is incomplete.
+
         The portal is where a payment method is added or replaced and where
         receipts live — card details never touch this SDK.
 
@@ -255,11 +261,6 @@ class Billing:
 
         The session is single-use and expires; request a fresh one per visit
         rather than storing the URL.
-
-        An organization that has not completed billing setup gets a hosted
-        checkout instead of a portal session, and this method then returns an
-        empty session (no ``url``). Use :meth:`create_payment_setup`, which
-        returns whichever of the two the API sent.
         """
         req = billing_pb2.CreateBillingPortalSessionRequest()
         return self._t.unary(
@@ -270,7 +271,7 @@ class Billing:
             opts,
         ).session
 
-    def create_payment_setup(
+    def create_billing_session(
         self, opts: CallOptions | None = None
     ) -> billing_pb2.CreateBillingPortalSessionResponse:
         """Start adding or managing a payment method; send the customer where it says.

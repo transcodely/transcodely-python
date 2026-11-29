@@ -279,7 +279,7 @@ client.ingest_rules    # create / get / list / update / delete / list_events / t
 client.apps            # create / get / get_effective_limits / list / update / archive / enable_hosting / update_hosting_config
 client.api_keys        # create / get / list / revoke
 client.organizations   # create / get / list / update / check_slug
-client.billing         # list_invoices / retrieve / retrieve_upcoming / retrieve_profile / create_payment_setup / create_portal_session
+client.billing         # list_invoices / retrieve / retrieve_upcoming / retrieve_profile / create_billing_session / create_portal_session
                        #   + retrieve_budget / set_budget / clear_budget
                        #   + retrieve_outstanding_balance / settle_outstanding_balance
 client.memberships     # list / get / update_role / remove
@@ -670,16 +670,16 @@ if balance.blocked and balance.settlement_available:
     print(result.settlement.invoice_id, result.balance.outstanding_cents)  # → 0
 ```
 
-To add or manage a payment method, send the customer wherever `create_payment_setup()` says: a
+To add or manage a payment method, send the customer wherever `create_billing_session()` says: a
 portal `session` once billing setup is complete, or a hosted `checkout` (which saves a payment
 method and completes setup in one step, charging nothing) before that:
 
 ```python
-setup = client.billing.create_payment_setup()
+setup = client.billing.create_billing_session()
 redirect_to = setup.checkout.url if setup.HasField("checkout") else setup.session.url
 ```
 
-`create_portal_session()` still returns only the portal session, which is empty when the API
+`create_portal_session()` is deprecated: it returns only the portal session, which is empty when the API
 answered with a checkout.
 
 Check `settlement_available` before offering a "pay now" action: settlement raises
