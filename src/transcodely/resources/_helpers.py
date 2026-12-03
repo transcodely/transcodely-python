@@ -59,9 +59,23 @@ def assign_pagination(
     cursor: str | None = None,
     offset: int | None = None,
 ) -> None:
+    """Fill a ``PaginationRequest``. ``cursor`` is passed through unchanged:
+    the API's cursors are opaque. Callers pass ``offset`` for the first page
+    only (see :func:`first_page_offset`); the API ignores it next to a cursor."""
     if limit is not None:
         req_pagination.limit = limit
-    if cursor is not None:
+    if cursor:
         req_pagination.cursor = cursor
     if offset is not None:
         req_pagination.offset = offset
+
+
+def first_page_offset(
+    offset: int | None, page_cursor: str | None, start_cursor: str | None
+) -> int | None:
+    """``offset`` for the request of the walk's first page, ``None`` after it.
+
+    An offset positions where a list starts; later pages follow the cursor the
+    API returned, so repeating the offset there would be ignored at best.
+    """
+    return offset if (page_cursor or None) == (start_cursor or None) else None

@@ -55,6 +55,7 @@ class Apps:
         org_id: str | None = None,
         limit: int | None = None,
         include_archived: bool | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[app_pb2.App]:
         """List apps in an organization.
@@ -75,7 +76,7 @@ class Apps:
                 items=list(res.apps), next_cursor=res.pagination.next_cursor or None
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)
 
     def archive(self, id: str, opts: CallOptions | None = None) -> app_pb2.App:
         req = app_pb2.ArchiveAppRequest(id=id)

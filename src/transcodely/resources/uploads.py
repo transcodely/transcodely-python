@@ -25,8 +25,14 @@ import httpx
 from google.protobuf import json_format
 from google.protobuf.message import Message
 
+from .._transport.error_mapping import sanitized_cause
 from .._transport.transport import Transport
-from ..errors import TranscodelyError, UploadError
+from ..errors import (
+    IdempotentReplayError,
+    TranscodelyError,
+    UploadAlreadyCreatedError,
+    UploadError,
+)
 from ..v1 import video_pb2
 from .videos import Videos
 
@@ -336,6 +342,32 @@ def _resolve_source(
 # ---------------------------------------------------------------------------
 
 
+class _SignedURL:
+    """A presigned storage URL, kept out of reprs.
+
+    The URL is a bearer credential. Error trackers record the repr of every
+    local on a traceback, so the SDK holds presigned URLs only inside this
+    wrapper and unwraps one solely as the argument of the storage request.
+    """
+
+    __slots__ = ("_value",)
+
+    def __init__(self, value: str) -> None:
+        self._value = value
+
+    def reveal(self) -> str:
+        return self._value
+
+    def __repr__(self) -> str:
+        return "<presigned URL>"
+
+    __str__ = __repr__
+
+
+def _signed_parts(parts: Sequence[video_pb2.UploadPart]) -> list[tuple[int, _SignedURL]]:
+    return [(p.part_number, _SignedURL(p.upload_url)) for p in parts if p.upload_url]
+
+
 class _PartUrls:
     """Lazily resolves presigned part URLs, fetching misses in batches of up to
     100. Lazy because the URLs expire, and a large upload can outlive a batch
@@ -344,25 +376,23 @@ class _PartUrls:
     def __init__(
         self,
         total_parts: int,
-        fetch: Callable[[list[int]], Sequence[video_pb2.UploadPart]],
+        fetch: Callable[[list[int]], list[tuple[int, _SignedURL]]],
     ) -> None:
         self._total = total_parts
         self._fetch = fetch
-        self._cache: dict[int, str] = {}
+        self._cache: dict[int, _SignedURL] = {}
         self._lock = threading.Lock()
         self._fetch_lock = threading.Lock()
 
-    def seed(self, parts: Sequence[video_pb2.UploadPart]) -> None:
+    def seed(self, parts: list[tuple[int, _SignedURL]]) -> None:
         with self._lock:
-            for p in parts:
-                if p.upload_url:
-                    self._cache[p.part_number] = p.upload_url
+            self._cache.update(parts)
 
     def invalidate(self, part_number: int) -> None:
         with self._lock:
             self._cache.pop(part_number, None)
 
-    def get(self, part_number: int) -> str:
+    def get(self, part_number: int) -> _SignedURL:
         with self._lock:
             url = self._cache.get(part_number)
         if url is not None:
@@ -378,8 +408,7 @@ class _PartUrls:
                     if n not in self._cache:
                         window.append(n)
                     n += 1
-            parts = self._fetch(window)
-            self.seed(parts)
+            self.seed(self._fetch(window))
             with self._lock:
                 url = self._cache.get(part_number)
         if url is None:
@@ -470,6 +499,10 @@ class Uploads:
                 aborted server-side first, once every part in flight has
                 settled. When one part fails (or on Ctrl-C) the other parts
                 stop taking new work and cut their retry waits short.
+            UploadAlreadyCreatedError: The response to the create call was
+                lost and the SDK's retry found the video already created; its
+                ``video_id`` (and ``upload_id``) name what exists, so you can
+                delete it or keep it. No bytes were sent.
             TranscodelyError: An API call was refused (billing, validation,
                 permissions); see the error classes.
         """
@@ -535,18 +568,25 @@ class Uploads:
         report: Callable[[int, int], None],
     ) -> video_pb2.Video:
         body = src.read_all()
-        created = self._videos.create_upload(**meta)
-        video_id = created.video.id if created.HasField("video") else ""
-        if not video_id:
-            raise UploadError("CreateUpload returned no video")
-        self._attempt(
-            1, lambda: created.upload_url, None, body, src.content_type, retry, threading.Event()
-        )
+        video_id, upload_url = self._open_single(meta)
+        self._attempt(1, lambda: upload_url, None, body, src.content_type, retry, threading.Event())
         report(src.total_bytes, 1)
         done = self._videos.complete_upload(id=video_id)
         if not done.HasField("video"):
             raise UploadError("CompleteUpload returned no video")
         return done.video
+
+    def _open_single(self, meta: dict[str, Any]) -> tuple[str, _SignedURL]:
+        """CreateUpload, returning the video id and the wrapped upload URL. The
+        response (which holds the URL in the clear) never outlives this frame."""
+        try:
+            created = self._videos.create_upload(**meta)
+        except IdempotentReplayError as exc:
+            raise _already_created(exc, multipart=False) from exc
+        video_id = created.video.id if created.HasField("video") else ""
+        if not video_id:
+            raise UploadError("CreateUpload returned no video")
+        return video_id, _SignedURL(created.upload_url)
 
     # ---- multipart ----------------------------------------------------------
 
@@ -560,24 +600,19 @@ class Uploads:
         retry: _RetryPolicy,
         report: Callable[[int, int], None],
     ) -> video_pb2.Video:
-        started = self._videos.create_multipart_upload(
-            **meta, total_parts=total_parts, part_size_bytes=part_size
-        )
-        video_id = started.video.id if started.HasField("video") else ""
-        upload_id = started.upload_id
-        if not video_id or not upload_id:
-            raise UploadError("CreateMultipartUpload returned no video or upload id")
+        video_id, upload_id, seeded = self._open_multipart(meta, part_size, total_parts)
 
         try:
             urls = _PartUrls(
                 total_parts,
-                lambda numbers: (
+                lambda numbers: _signed_parts(
                     self._videos.get_upload_part_urls(
                         id=video_id, upload_id=upload_id, part_numbers=numbers
                     ).parts
                 ),
             )
-            urls.seed(started.parts)
+            urls.seed(seeded)
+            del seeded
             etags = self._upload_parts(
                 src, urls, part_size, total_parts, concurrency, retry, report
             )
@@ -597,6 +632,32 @@ class Uploads:
             except TranscodelyError:
                 pass  # the original failure is the one to report
             raise
+
+    def _open_multipart(
+        self, meta: dict[str, Any], part_size: int, total_parts: int
+    ) -> tuple[str, str, list[tuple[int, _SignedURL]]]:
+        """CreateMultipartUpload, returning the video id, upload id and the
+        wrapped part URLs it seeded. The response (which holds the URLs in the
+        clear) never outlives this frame."""
+        try:
+            started = self._videos.create_multipart_upload(
+                **meta, total_parts=total_parts, part_size_bytes=part_size
+            )
+        except IdempotentReplayError as exc:
+            err = _already_created(exc, multipart=True)
+            if err.video_id and err.upload_id:
+                # The first attempt opened a multipart upload this call can
+                # never finish (its part URLs are not returned again): free it.
+                try:
+                    self._videos.abort_multipart_upload(id=err.video_id, upload_id=err.upload_id)
+                except TranscodelyError:
+                    pass  # the replay is the failure to report
+            raise err from exc
+        video_id = started.video.id if started.HasField("video") else ""
+        upload_id = started.upload_id
+        if not video_id or not upload_id:
+            raise UploadError("CreateMultipartUpload returned no video or upload id")
+        return video_id, upload_id, _signed_parts(started.parts)
 
     def _upload_parts(
         self,
@@ -671,7 +732,7 @@ class Uploads:
     def _attempt(
         self,
         part_number: int,
-        url: Callable[[], str],
+        url: Callable[[], _SignedURL],
         invalidate: Callable[[], None] | None,
         body: bytes,
         content_type: str,
@@ -683,7 +744,7 @@ class Uploads:
         ``invalidate`` is what makes a 403 retryable: it is passed on the
         multipart path, where the URL can be re-signed, and omitted for the
         single PUT, where there is nothing new to try."""
-        last: Exception | None = None
+        last: BaseException | None = None
         for attempt in range(retry.max_retries + 1):
             if stop.is_set():
                 raise _Stopped(f"part {part_number}: upload stopped")
@@ -699,25 +760,32 @@ class Uploads:
                 retryable = status is not None and _is_retryable_status(
                     status, invalidate is not None
                 )
-            except httpx.TransportError as exc:
-                last = exc
-                retryable = True
+            except (httpx.HTTPError, httpx.InvalidURL, httpx.StreamError) as exc:
+                # Never keep the httpx exception itself: it holds the request,
+                # whose URL is the presigned (bearer) storage URL, and some
+                # messages embed that URL. Keep a sanitized copy instead.
+                last = sanitized_cause(exc)
+                retryable = isinstance(exc, httpx.TransportError)
             if not retryable or attempt == retry.max_retries:
                 break
             delay = retry.base_delay * (2**attempt) * (0.5 + random.random() * 0.5)
             if _backoff(stop, min(delay, _MAX_RETRY_DELAY)):
                 raise _Stopped(f"part {part_number}: upload stopped")
 
-        status = last.http_status if isinstance(last, UploadError) else None
-        raise UploadError(
-            f"part {part_number} failed to upload: {last}", http_status=status
-        ) from last
+        # Raised outside any except block, so nothing unsanitized is chained.
+        if isinstance(last, UploadError):
+            raise UploadError(
+                f"part {part_number} failed to upload: {last}", http_status=last.http_status
+            ) from last
+        detail = f"{type(last).__name__}: {last}" if last is not None else "unknown error"
+        raise UploadError(f"part {part_number} failed to upload: {detail}") from last
 
-    def _put(self, url: str, body: bytes, content_type: str, timeout: float | None) -> str:
+    def _put(self, url: _SignedURL, body: bytes, content_type: str, timeout: float | None) -> str:
         if self._storage is None:
             self._storage = _storage_client(self._t.http_client)
+        # Unwrapped only as the argument, so no frame holds the URL in the clear.
         res = self._storage.put(
-            url, content=body, headers={"content-type": content_type}, timeout=timeout
+            url.reveal(), content=body, headers={"content-type": content_type}, timeout=timeout
         )
         if not 200 <= res.status_code < 300:
             if res.status_code == 403:
@@ -737,6 +805,30 @@ class Uploads:
                 "no ETag header; the upload cannot be completed without it"
             )
         return etag.replace('"', "")
+
+
+def _already_created(exc: IdempotentReplayError, *, multipart: bool) -> UploadAlreadyCreatedError:
+    """The error for a create call the transport retried after its first
+    attempt had already created the video (see :class:`UploadAlreadyCreatedError`)."""
+    video_id = exc.resource_ids.get("video_id")
+    upload_id = exc.resource_ids.get("upload_id") if multipart else None
+    created = f"video {video_id}" if video_id else "a video"
+    message = (
+        f"the upload was already created by an earlier attempt of this call ({created}) "
+        "whose response was lost; its upload URL is not returned again, so no bytes were "
+        "sent."
+    )
+    if multipart and upload_id:
+        message += " The multipart upload has been aborted."
+    message += " Delete the video or keep it, then call put_file again."
+    return UploadAlreadyCreatedError(
+        message,
+        video_id=video_id,
+        upload_id=upload_id,
+        code="upload_already_created",
+        http_status=exc.http_status,
+        request_id=exc.request_id,
+    )
 
 
 def _validate_numbers(

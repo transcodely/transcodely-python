@@ -7,7 +7,7 @@ from typing import Any
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import api_key_pb2
-from ._helpers import assign_pagination, fill_from_dict
+from ._helpers import assign_pagination, fill_from_dict, first_page_offset
 
 _SERVICE = "transcodely.v1.APIKeyService"
 
@@ -28,18 +28,39 @@ class ApiKeys:
     def list(
         self,
         *,
+        include_revoked: bool | None = None,
+        app_id: str | None = None,
         limit: int | None = None,
+        offset: int | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[api_key_pb2.APIKey]:
-        def fetch(cursor: str | None) -> PageContents[api_key_pb2.APIKey]:
+        """API keys, newest first.
+
+        ``include_revoked=True`` adds revoked keys. ``app_id`` is optional for
+        an API-key caller (the key's own app is used). ``offset`` skips rows on
+        the first page only; pass a saved ``next_cursor`` as ``cursor`` to
+        resume a walk.
+        """
+
+        def fetch(page_cursor: str | None) -> PageContents[api_key_pb2.APIKey]:
             req = api_key_pb2.ListAPIKeysRequest()
-            assign_pagination(req.pagination, limit=limit, cursor=cursor)
+            if include_revoked is not None:
+                req.include_revoked = include_revoked
+            if app_id is not None:
+                req.app_id = app_id
+            assign_pagination(
+                req.pagination,
+                limit=limit,
+                cursor=page_cursor,
+                offset=first_page_offset(offset, page_cursor, cursor),
+            )
             res = self._t.unary(_SERVICE, "List", req, api_key_pb2.ListAPIKeysResponse(), opts)
             return PageContents(
                 items=list(res.api_keys), next_cursor=res.pagination.next_cursor or None
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)
 
     def revoke(self, id: str, opts: CallOptions | None = None) -> api_key_pb2.APIKey:
         req = api_key_pb2.RevokeAPIKeyRequest(id=id)

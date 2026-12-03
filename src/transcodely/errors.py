@@ -20,7 +20,13 @@ class FieldViolation:
 
 
 class TranscodelyError(Exception):
-    """Base class for every Transcodely SDK exception."""
+    """Base class for every Transcodely SDK exception.
+
+    ``request_id`` is the API's id for the failed request (the
+    ``X-Request-Id`` response header, ``req_`` plus 16 characters today).
+    Treat it as an opaque string: log it and quote it to support, but do not
+    parse it. It is ``None`` when no response arrived (a connection error).
+    """
 
     def __init__(
         self,
@@ -70,6 +76,30 @@ class NotFoundError(TranscodelyError):
 
 class ConflictError(TranscodelyError):
     """409 — already exists, idempotency conflict, slug taken."""
+
+
+class IdempotentReplayError(ConflictError):
+    """409 ``already_exists`` for a retried write whose first call already succeeded.
+
+    The API replays the first response to a retry with the same
+    ``Idempotency-Key``, body and API key. It does not keep a response that
+    carried a secret or a signed URL (an upload URL, a playback token, a new
+    API key, ...), so such a retry is refused with this error instead.
+    ``resource_ids`` names what the first call created, keyed by field
+    (``{"video_id": "vid_...", "upload_id": "..."}``); fetch the resource by
+    that id rather than creating it again. It is empty when the key was first
+    used by another API key of the same app.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        resource_ids: dict[str, str] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(message, **kwargs)
+        self.resource_ids: dict[str, str] = dict(resource_ids or {})
 
 
 class RateLimitError(TranscodelyError):
@@ -134,6 +164,32 @@ class UploadError(TranscodelyError):
     an HTTP error. API refusals (billing, validation, permissions) keep their
     own exception classes.
     """
+
+
+class UploadAlreadyCreatedError(UploadError):
+    """:meth:`~transcodely.resources.uploads.Uploads.put_file` lost the response
+    to its own create call, and the API had already created the video.
+
+    The SDK retried the create with the same ``Idempotency-Key``. The API does
+    not keep a response carrying an upload URL, so it answered with the ids of
+    what the first call created instead; no bytes were sent. ``video_id`` (and
+    ``upload_id`` for a multipart upload, which has been aborted) name it.
+    Delete the video with ``client.videos.delete(video_id)`` or keep it, then
+    call ``put_file`` again for a fresh upload. ``__cause__`` is the
+    :class:`IdempotentReplayError` the API answered.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        video_id: str | None = None,
+        upload_id: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(message, **kwargs)
+        self.video_id: str | None = video_id
+        self.upload_id: str | None = upload_id
 
 
 class VideoFailedError(TranscodelyError):

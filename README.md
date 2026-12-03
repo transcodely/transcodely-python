@@ -144,8 +144,8 @@ client.jobs.create(
 
 # Hosted upload or URL ingest: pass auto_captions=True, auto_insights=True to
 # videos.create_upload / create_multipart_upload / create_from_url instead
-# (auto_insights requires auto_captions; EUR 0.02 per video + EUR 0.005 per
-# source minute on top of captions).
+# (auto_insights requires auto_captions; EUR 0.05 per video + EUR 0.005 per
+# source minute on top of captions, at list price).
 
 # On a hosted video each rendition carries a short-lived signed_url, re-issued on
 # every read, so fetch the video right before downloading.
@@ -172,7 +172,7 @@ print(kit.json_ld, kit.sitemap_entry, kit.html_fragment)
 
 Jobs carry the same data on `job.subtitle_results[i].transcript_renditions` and `job.insights`. The `job.insights.ready` and `job.insights.failed` webhook events tell you when an insights pass finishes.
 
-A hosted video that already has AI captions can get insights without transcribing again (EUR 0.02 per video + EUR 0.005 per source minute, charged only when ready):
+A hosted video that already has AI captions can get insights without transcribing again (EUR 0.05 per video + EUR 0.005 per source minute at list price, charged only when ready):
 
 ```python
 # language= is needed only when the video has several AI caption tracks.
@@ -326,7 +326,10 @@ upload, so that one can take a few seconds longer. Tune the transfer with `part_
 `concurrency=`, `max_retries=`, `retry_base_delay=` and `part_timeout=`.
 
 Failures with the bytes raise `UploadError` (`http_status` is set when the storage endpoint
-answered with an HTTP error); API refusals raise their usual error classes.
+answered with an HTTP error); API refusals raise their usual error classes. If the response to
+the create call is lost and the SDK's retry finds the video already created,
+`UploadAlreadyCreatedError` carries its `video_id` (see [Idempotency](#idempotency)). Error
+messages never contain the presigned upload URLs.
 
 ### Wait until a video is ready
 
@@ -808,6 +811,7 @@ one request, since waiting does not clear them.
 | `PermissionError` | 403 | Authenticated but forbidden |
 | `NotFoundError` | 404 | Resource doesn't exist |
 | `ConflictError` | 409 | Idempotency conflict, slug taken |
+| `IdempotentReplayError` | 409 | A retried write already succeeded; carries `resource_ids` (a `ConflictError`) |
 | `RateLimitError` | 429 | Carries `retry_after_ms` |
 | `InvalidRequestError` | 400 | Carries `errors: list[FieldViolation]` |
 | `PreconditionError` | 400 (`failed_precondition`) | Wrong state (e.g. job not cancelable, `billing_past_due`) |
@@ -826,11 +830,53 @@ print(page.items, page.next_cursor)
 # All items, automatically across pages
 for job in client.jobs.list(limit=50).auto_paging_iter():
     print(job.id)
+
+# Filters stay the same on every page
+failed = client.jobs.list(statuses=["failed", "canceled"], metadata={"batch": "2026-12"})
+for job in failed.auto_paging_iter():
+    print(job.id, job.status)
+
+# Resume a walk later from a saved cursor
+page = client.jobs.list(cursor=saved_cursor)
 ```
+
+Cursors (`page.next_cursor`) are opaque strings: store them and pass them back
+unchanged as `cursor=`, with the same filters; never build or parse one. An empty
+cursor (`None`) means the last page. `auto_paging_iter()` does this for you and stops
+with an `APIError` instead of looping if the API ever hands the same cursor out twice.
+Lists that take `offset=` apply it to the first page only; later pages follow the cursor.
+`videos.list()` sends `page_size=20` when you give none.
 
 ## Idempotency
 
-`jobs.create` accepts `idempotency_key`. If you don't pass one, the SDK generates a UUID v4 so retries are safe by default. For cross-process safety, pass your own:
+Every write carries an `Idempotency-Key` header. The SDK generates one per call and reuses
+it across that call's automatic retries, so the API recognises a retry after a lost response
+instead of running the write again (keys are honoured for API-key requests, for 24 hours). To make a retry from another process or after a restart safe as well, pass
+your own key with `CallOptions`:
+
+```python
+from transcodely import CallOptions
+
+client.jobs.cancel("job_a1b2c3d4e5f6", opts=CallOptions(idempotency_key="cancel-asset-12345"))
+```
+
+What the API answers a retry with a key it has already seen:
+
+- **Same key, same body, same API key, first call succeeded:** the first response, unchanged.
+  `client.last_idempotent_replayed` is `True` after such a replay (read it right after the
+  call; it is last-writer-wins when several threads share the client).
+- **Same, but the first response carried a secret or a signed URL** (an upload URL, a
+  playback token, a new API key or webhook secret, ...): the API does not store those, so it
+  answers `IdempotentReplayError` (a `ConflictError`, HTTP 409) whose `resource_ids` names what
+  the first call created, for example `{"video_id": "vid_..."}`. Fetch it by that id instead of
+  creating it again. `uploads.put_file` turns this into `UploadAlreadyCreatedError` with
+  `video_id` (and `upload_id`), so the video is never orphaned.
+- **Same key from another API key of the same app:** `IdempotentReplayError` with empty
+  `resource_ids`.
+- **Same key with a different body or a different method:** `ConflictError`, a client bug.
+
+`jobs.create` also accepts `idempotency_key=` in the request body, which the API uses to
+de-duplicate jobs:
 
 ```python
 client.jobs.create(
@@ -839,8 +885,6 @@ client.jobs.create(
     idempotency_key="create-job-for-asset-12345",
 )
 ```
-
-For all other write methods, the SDK ships an `Idempotency-Key` HTTP header automatically.
 
 ## Streaming watch
 
@@ -924,14 +968,40 @@ Transcodely(
 )
 ```
 
+### Per-call options
+
+Methods with a fixed signature (`jobs.*`, `get`/`list` methods, `webhook_endpoints.*`,
+`health`, ...) take `opts=CallOptions(...)` to override the client for one call:
+
+```python
+from transcodely import CallOptions
+
+client.jobs.cancel(
+    "job_a1b2c3d4e5f6",
+    opts=CallOptions(
+        idempotency_key="cancel-asset-12345",  # Idempotency-Key header (writes only)
+        timeout=10.0,                          # seconds
+        max_retries=0,
+        api_version=None,                      # Transcodely-Version for this call
+        headers={"x-trace-id": "abc"},
+    ),
+)
+```
+
 ## Request IDs
 
 ```python
 client.jobs.get("job_x")
-print(client.last_request_id)  # "req_*"
+print(client.last_request_id)  # "req_..."
 ```
 
-Errors also carry the request ID via `err.request_id` for log correlation.
+Every API response carries the API's id for the request in its `X-Request-Id` header.
+`client.last_request_id` is the id of the latest response (`None` when the request got no
+response), and errors carry it as `err.request_id`. Treat it as an opaque string: log it and
+quote it to support, but do not parse it. `last_request_id` and `last_idempotent_replayed`
+are last-writer-wins: if several threads share the client (`uploads.put_file` itself calls
+the API from worker threads to re-sign part URLs), they describe whichever request finished
+last, so prefer `err.request_id` on a failed call.
 
 ## Versioning
 

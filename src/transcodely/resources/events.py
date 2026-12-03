@@ -56,7 +56,9 @@ class Events:
         type: str | None = None,
         created_after: datetime | None = None,
         created_before: datetime | None = None,
+        object_id: str | None = None,
         limit: int | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[Event]:
         """List events, newest first.
@@ -64,7 +66,10 @@ class Events:
         ``app_id`` is an optional filter. An API-key caller may omit it and get
         their key's own app; passing a different app's ID is refused with
         ``permission_denied``. A portal user who omits it gets the events of
-        every app in the organization.
+        every app in the organization. ``object_id`` keeps the events about one
+        resource (a ``job_``, ``vid_``, ``app_`` ... id); ``created_after`` /
+        ``created_before`` are inclusive. Pass a saved ``next_cursor`` as
+        ``cursor`` to resume a walk.
         """
 
         def fetch(cursor: str | None) -> PageContents[Event]:
@@ -77,6 +82,8 @@ class Events:
                 req.created_after.FromDatetime(created_after)
             if created_before is not None:
                 req.created_before.FromDatetime(created_before)
+            if object_id is not None:
+                req.object_id = object_id
             pagination = common_pb2.PaginationRequest()
             if limit is not None:
                 pagination.limit = limit
@@ -89,7 +96,7 @@ class Events:
                 next_cursor=res.pagination.next_cursor or None,
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)
 
 
 def proto_event_to_sdk(proto: webhook_pb2.Event) -> Event:

@@ -90,6 +90,7 @@ class Imports:
         status: int | str | None = None,
         app_id: str | None = None,
         limit: int | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[import_pb2.Import]:
         """Imports in scope, newest first.
@@ -114,7 +115,7 @@ class Imports:
                 items=list(res.imports), next_cursor=res.pagination.next_cursor or None
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)
 
     def start(
         self,
@@ -257,6 +258,7 @@ class Imports:
         status: int | str | None = None,
         app_id: str | None = None,
         limit: int | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[import_pb2.ImportItem]:
         """An import's items in submission order, optionally filtered by status.
@@ -284,4 +286,4 @@ class Imports:
                 items=list(res.items), next_cursor=res.pagination.next_cursor or None
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)

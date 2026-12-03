@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -12,6 +13,7 @@ from ..errors import (
     AuthenticationError,
     ConflictError,
     FieldViolation,
+    IdempotentReplayError,
     InvalidRequestError,
     NotFoundError,
     PermissionError,
@@ -57,6 +59,10 @@ def map_http_error(*, status: int, body: Any, headers: Mapping[str, str]) -> Tra
     if status == 404:
         return NotFoundError(message, **kwargs)
     if status == 409:
+        if _header(headers, "idempotent-replay") == "1":
+            return IdempotentReplayError(
+                message, resource_ids=_replayed_resource_ids(headers), **kwargs
+            )
         return ConflictError(message, **kwargs)
     if status == 412:
         return PreconditionError(message, **kwargs)
@@ -80,6 +86,44 @@ def map_http_error(*, status: int, body: Any, headers: Mapping[str, str]) -> Tra
     return APIError(message, **kwargs)
 
 
+# Headers that end in "-id" but are request/trace ids or belong to proxies and
+# CDNs in front of the API, never ids of what a replayed call created.
+_NOT_RESOURCE_ID_SUFFIXES = ("request-id", "trace-id", "ray-id")
+_NOT_RESOURCE_ID_PREFIXES = ("x-", "cf-", "fly-")
+# Printable ASCII without spaces, at most 256 characters. Deliberately wider
+# than word characters: storage multipart upload ids look like "2~AbC...".
+_RESOURCE_ID_VALUE = re.compile(r"[\x21-\x7e]{1,256}")
+
+
+def _replayed_resource_ids(headers: Mapping[str, str]) -> dict[str, str]:
+    """The ids an ``already_exists`` replay refusal names, as ``{"video_id": ...}``.
+
+    Read only when the ``idempotent-replay: 1`` marker is present. The API
+    sends one metadata entry per created resource, named after its field
+    with dashes (``video-id``, ``upload-id``); a unary Connect error carries
+    metadata as response headers. Request/trace ids and proxy or CDN headers
+    are skipped, as are values that do not look like an id.
+    """
+    if _header(headers, "idempotent-replay") != "1":
+        return {}
+    items = getattr(headers, "items", None)
+    if not callable(items):
+        return {}
+    ids: dict[str, str] = {}
+    for name, value in items():
+        key = str(name).lower()
+        if (
+            not key.endswith("-id")
+            or key.endswith(_NOT_RESOURCE_ID_SUFFIXES)
+            or key.startswith(_NOT_RESOURCE_ID_PREFIXES)
+        ):
+            continue
+        text = str(value)
+        if _RESOURCE_ID_VALUE.fullmatch(text):
+            ids[key.replace("-", "_")] = text
+    return ids
+
+
 def is_rate_limit_code(code: str | None) -> bool:
     """Whether a 429's error code names a rate limit rather than a quota refusal.
 
@@ -94,6 +138,36 @@ def is_rate_limit_code(code: str | None) -> bool:
     if not code or code == "resource_exhausted":
         return True
     return "rate_limit" in code
+
+
+# Anything URL-shaped: scheme://... up to whitespace or a quote. Presigned
+# storage URLs carry their signature in the query string, and httpx embeds the
+# request URL in some exception messages.
+_URL_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.\-]*://[^\s'\"<>]+")
+
+
+def redact_urls(text: str) -> str:
+    """``text`` with every URL in it replaced by ``<url redacted>``."""
+    return _URL_RE.sub("<url redacted>", text)
+
+
+def sanitized_cause(exc: BaseException) -> BaseException:
+    """A copy of an HTTP-client exception that is safe to chain and print.
+
+    The copy keeps the exception's class (so ``isinstance`` checks on
+    ``__cause__`` still work) and its message with every URL redacted, and
+    drops the request (with its URL), the traceback and any chained
+    exceptions. A class that cannot be rebuilt from a message alone becomes a
+    ``RuntimeError`` naming it.
+    """
+    message = redact_urls(str(exc))
+    try:
+        clean = type(exc)(message)
+    except Exception:  # noqa: BLE001 — some exception classes need more arguments
+        clean = RuntimeError(f"{type(exc).__name__}: {message}")
+    if redact_urls(str(clean)) != str(clean) or redact_urls(repr(clean)) != repr(clean):
+        clean = RuntimeError(f"{type(exc).__name__}: {message}")
+    return clean
 
 
 def connection_error(cause: BaseException, message: str | None = None) -> APIConnectionError:

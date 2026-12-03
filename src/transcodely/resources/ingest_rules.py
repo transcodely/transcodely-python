@@ -59,6 +59,7 @@ class IngestRules:
         enabled: bool | None = None,
         app_id: str | None = None,
         limit: int | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[ingest_rule_pb2.IngestRule]:
         """Rules in scope, newest first."""
@@ -79,7 +80,7 @@ class IngestRules:
                 items=list(res.rules), next_cursor=res.pagination.next_cursor or None
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)
 
     def update(self, **kwargs: Any) -> ingest_rule_pb2.UpdateIngestRuleResponse:
         """Update name, enabled state, filters or action, optionally rotating the secret.
@@ -125,6 +126,7 @@ class IngestRules:
         status: int | str | None = None,
         app_id: str | None = None,
         limit: int | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[ingest_rule_pb2.StorageEvent]:
         """Every delivery received and what came of it, newest first.
@@ -155,7 +157,7 @@ class IngestRules:
                 items=list(res.events), next_cursor=res.pagination.next_cursor or None
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)
 
     def test(self, **kwargs: Any) -> ingest_rule_pb2.TestIngestRuleResponse:
         """Dry-run an object key against a rule. Nothing is stored, no job is created.

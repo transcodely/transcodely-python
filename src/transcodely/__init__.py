@@ -28,6 +28,7 @@ public proto class is reachable via :mod:`transcodely.types`. Generated
 modules also remain available at ``transcodely.v1.{name}_pb2`` for power users.
 """
 
+from ._transport.transport import CallOptions, LogEvent
 from .client import Transcodely
 from .errors import (
     APIConnectionError,
@@ -35,12 +36,14 @@ from .errors import (
     AuthenticationError,
     ConflictError,
     FieldViolation,
+    IdempotentReplayError,
     InvalidRequestError,
     NotFoundError,
     PermissionError,
     PreconditionError,
     RateLimitError,
     TranscodelyError,
+    UploadAlreadyCreatedError,
     UploadError,
     VideoFailedError,
     WaitTimeoutError,
@@ -169,6 +172,7 @@ __all__ = [
     "BillingPortalSession",
     "BillingProfile",
     "BillingStanding",
+    "CallOptions",
     "ChapterPoint",
     "ChapterResult",
     "ClipConfig",
@@ -186,6 +190,7 @@ __all__ = [
     "HDRConfig",
     "HLSConfig",
     "HighlightsConfig",
+    "IdempotentReplayError",
     "Import",
     "ImportItem",
     "ImportItemStatus",
@@ -202,6 +207,7 @@ __all__ = [
     "JobOutput",
     "JobPriority",
     "JobStatus",
+    "LogEvent",
     "Membership",
     "NotFoundError",
     "Organization",
@@ -235,6 +241,7 @@ __all__ = [
     "TranscriptOptions",
     "TranscriptRendition",
     "TranslationInFlight",
+    "UploadAlreadyCreatedError",
     "UploadError",
     "UploadProgress",
     "User",
