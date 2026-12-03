@@ -122,3 +122,42 @@ class WebhookTimestampError(WebhookError):
 
 class WebhookPayloadError(WebhookError):
     """The body was not valid JSON or did not match the event-envelope shape."""
+
+
+class UploadError(TranscodelyError):
+    """A file upload through :meth:`~transcodely.resources.uploads.Uploads.put_file` failed.
+
+    Raised for problems with the bytes themselves rather than with an API call:
+    an empty or oversized file, a missing filename, a storage endpoint that
+    refused a part after every retry, or a file that changed size while it was
+    being read. ``http_status`` is set when the storage endpoint answered with
+    an HTTP error. API refusals (billing, validation, permissions) keep their
+    own exception classes.
+    """
+
+
+class VideoFailedError(TranscodelyError):
+    """The video reached a status it will never leave for ``ready``.
+
+    Raised by :meth:`~transcodely.resources.videos.Videos.wait_until_ready` when
+    the video is in ``error`` (the message carries the video's
+    ``error_message``), or was ``archived`` or ``deleted`` while you waited.
+    ``video`` is the last snapshot read and ``status`` its status.
+    """
+
+    def __init__(self, message: str, *, video: Any = None, status: str | None = None) -> None:
+        super().__init__(message, code="video_failed")
+        self.video: Any = video
+        self.status: str | None = status
+
+
+class WaitTimeoutError(TranscodelyError, TimeoutError):
+    """:meth:`~transcodely.resources.videos.Videos.wait_until_ready` ran out of time.
+
+    The video is still processing; nothing was canceled. ``video`` is the last
+    snapshot read. Also an instance of the built-in :class:`TimeoutError`.
+    """
+
+    def __init__(self, message: str, *, video: Any = None) -> None:
+        super().__init__(message, code="wait_timeout")
+        self.video: Any = video

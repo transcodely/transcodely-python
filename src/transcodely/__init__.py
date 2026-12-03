@@ -41,6 +41,9 @@ from .errors import (
     PreconditionError,
     RateLimitError,
     TranscodelyError,
+    UploadError,
+    VideoFailedError,
+    WaitTimeoutError,
     WebhookError,
     WebhookPayloadError,
     WebhookSignatureError,
@@ -48,6 +51,7 @@ from .errors import (
 )
 from .pagination import Page, PageContents
 from .playback_tokens import sign_playback_token
+from .resources.uploads import UploadProgress
 
 # Headline message classes — most callers reach for these. Everything else lives
 # in :mod:`transcodely.types`.
@@ -231,11 +235,14 @@ __all__ = [
     "TranscriptOptions",
     "TranscriptRendition",
     "TranslationInFlight",
+    "UploadError",
+    "UploadProgress",
     "User",
     "UserWithOrganizations",
     "Video",
     "VideoCodec",
     "VideoCostLine",
+    "VideoFailedError",
     "VideoHighlight",
     "VideoRendition",
     "VideoTextTrack",
@@ -245,6 +252,7 @@ __all__ = [
     "VideoVariant",
     "ViewerProgress",
     "ViewerProgressSummary",
+    "WaitTimeoutError",
     "WatchEventType",
     "WatchJobResponse",
     "WatchVideoResponse",
