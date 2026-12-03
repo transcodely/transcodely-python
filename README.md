@@ -939,6 +939,26 @@ Transcodely(
 )
 ```
 
+### Per-call options
+
+Methods with a fixed signature (`jobs.*`, `get`/`list` methods, `webhook_endpoints.*`,
+`health`, ...) take `opts=CallOptions(...)` to override the client for one call:
+
+```python
+from transcodely import CallOptions
+
+client.jobs.cancel(
+    "job_a1b2c3d4e5f6",
+    opts=CallOptions(
+        idempotency_key="cancel-asset-12345",  # Idempotency-Key header (writes only)
+        timeout=10.0,                          # seconds
+        max_retries=0,
+        api_version=None,                      # Transcodely-Version for this call
+        headers={"x-trace-id": "abc"},
+    ),
+)
+```
+
 ## Request IDs
 
 ```python

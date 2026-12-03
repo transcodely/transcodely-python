@@ -28,6 +28,7 @@ public proto class is reachable via :mod:`transcodely.types`. Generated
 modules also remain available at ``transcodely.v1.{name}_pb2`` for power users.
 """
 
+from ._transport.transport import CallOptions, LogEvent
 from .client import Transcodely
 from .errors import (
     APIConnectionError,
@@ -169,6 +170,7 @@ __all__ = [
     "BillingPortalSession",
     "BillingProfile",
     "BillingStanding",
+    "CallOptions",
     "ChapterPoint",
     "ChapterResult",
     "ClipConfig",
@@ -202,6 +204,7 @@ __all__ = [
     "JobOutput",
     "JobPriority",
     "JobStatus",
+    "LogEvent",
     "Membership",
     "NotFoundError",
     "Organization",

@@ -39,7 +39,26 @@ TRes = TypeVar("TRes", bound=Message)
 
 @dataclass
 class CallOptions:
-    """Per-call overrides for timeout, retries, idempotency, headers."""
+    """Per-call overrides, passed as ``opts=`` to a resource method.
+
+    .. code-block:: python
+
+        from transcodely import CallOptions
+
+        client.jobs.cancel("job_a1b2c3d4e5f6", opts=CallOptions(idempotency_key="cancel-123"))
+
+    Every field left at its default keeps the client's setting.
+
+    Attributes:
+        timeout: Seconds this call may take, instead of the client's ``timeout``.
+        max_retries: Automatic retries for this call, instead of the client's.
+        idempotency_key: Sent as the ``Idempotency-Key`` header on a write
+            (ignored on reads). Without one the SDK generates a key per call and
+            reuses it across that call's automatic retries; set your own to make
+            a retry from another process or after a restart safe too.
+        api_version: ``Transcodely-Version`` for this call only.
+        headers: Extra request headers for this call only.
+    """
 
     timeout: float | None = None
     max_retries: int | None = None
