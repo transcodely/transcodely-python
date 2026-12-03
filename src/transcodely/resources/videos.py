@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import builtins
+import time
 from collections.abc import Generator
 from datetime import datetime
 from typing import Any
 
 from .._transport.transport import CallOptions, Transport
+from ..errors import VideoFailedError, WaitTimeoutError
 from ..pagination import Page, PageContents
 from ..streaming import watch
 from ..v1 import (
@@ -21,6 +23,18 @@ from ..v1 import (
 from ._helpers import fill_from_dict
 
 _SERVICE = "transcodely.v1.VideoService"
+
+#: Default seconds :meth:`Videos.wait_until_ready` waits before giving up.
+DEFAULT_WAIT_TIMEOUT = 1800.0
+#: Default seconds between two reads in :meth:`Videos.wait_until_ready`.
+DEFAULT_POLL_INTERVAL = 2.0
+
+# Statuses a video never leaves for "ready".
+_NEVER_READY = ("archived", "deleted")
+
+# Patched by tests so waiting does not really sleep.
+_sleep = time.sleep
+_monotonic = time.monotonic
 
 
 class Videos:
@@ -85,6 +99,62 @@ class Videos:
     def get(self, id: str, opts: CallOptions | None = None) -> video_pb2.Video:
         req = video_pb2.GetVideoRequest(id=id)
         return self._t.unary(_SERVICE, "Get", req, video_pb2.GetVideoResponse(), opts).video
+
+    def wait_until_ready(
+        self,
+        id: str,
+        *,
+        timeout: float | None = DEFAULT_WAIT_TIMEOUT,
+        poll_interval: float = DEFAULT_POLL_INTERVAL,
+        opts: CallOptions | None = None,
+    ) -> video_pb2.Video:
+        """Block until the video is ``ready`` and return it.
+
+        Reads the video every ``poll_interval`` seconds (default 2). The
+        returned video carries ``playback_url``, ``embed_url`` and the rest of
+        the playback surface.
+
+        Args:
+            id: The video id (``vid_...``).
+            timeout: Seconds to wait in total. Default 1800 (30 minutes).
+                ``None`` waits without limit.
+            poll_interval: Seconds between two reads. Default 2.
+            opts: Per-call options for each read.
+
+        Raises:
+            VideoFailedError: The video is in ``error`` (the message carries its
+                ``error_message``), or is ``archived`` or ``deleted``.
+            WaitTimeoutError: ``timeout`` passed while the video was still
+                processing. Nothing is canceled; call again to keep waiting.
+            NotFoundError: No such video in this app.
+        """
+        deadline = None if timeout is None else _monotonic() + timeout
+        while True:
+            video = self.get(id, opts)
+            status = video.status
+            if status == "ready":
+                return video
+            if status == "error":
+                reason = video.error_message or "no reason was given"
+                raise VideoFailedError(
+                    f"video {id} failed to process: {reason}", video=video, status=status
+                )
+            if status in _NEVER_READY:
+                raise VideoFailedError(
+                    f"video {id} is {status} and will not become ready",
+                    video=video,
+                    status=status,
+                )
+            delay = poll_interval
+            if deadline is not None:
+                remaining = deadline - _monotonic()
+                if remaining <= 0:
+                    raise WaitTimeoutError(
+                        f"video {id} was still {status or 'not ready'} after {timeout:g} s",
+                        video=video,
+                    )
+                delay = min(delay, remaining)
+            _sleep(delay)
 
     def list(
         self,

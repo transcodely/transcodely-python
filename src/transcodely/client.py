@@ -21,6 +21,7 @@ from .resources.organizations import Organizations
 from .resources.origins import Origins
 from .resources.playback_signing_keys import PlaybackSigningKeys
 from .resources.presets import Presets
+from .resources.uploads import Uploads
 from .resources.users import Users
 from .resources.videos import Videos
 from .resources.webhook_endpoints import WebhookEndpoints
@@ -64,6 +65,7 @@ class Transcodely:
         )
         self._jobs: Jobs | None = None
         self._videos: Videos | None = None
+        self._uploads: Uploads | None = None
         self._presets: Presets | None = None
         self._origins: Origins | None = None
         self._ingest_rules: IngestRules | None = None
@@ -104,6 +106,13 @@ class Transcodely:
         if self._videos is None:
             self._videos = Videos(self._transport)
         return self._videos
+
+    @property
+    def uploads(self) -> Uploads:
+        """Upload a local file to hosting in one call: ``client.uploads.put_file(path)``."""
+        if self._uploads is None:
+            self._uploads = Uploads(self._transport)
+        return self._uploads
 
     @property
     def presets(self) -> Presets:

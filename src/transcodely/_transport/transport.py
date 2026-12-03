@@ -127,6 +127,11 @@ class Transport:
         #: ID of the most recent successful or failed request, Stripe-style.
         self.last_request_id: str | None = None
 
+    @property
+    def http_client(self) -> httpx.Client:
+        """The underlying HTTP client. ``client.uploads`` sends presigned PUTs through it."""
+        return self._client
+
     def close(self) -> None:
         if self._owns_client:
             self._client.close()

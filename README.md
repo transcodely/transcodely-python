@@ -267,7 +267,8 @@ API keys are opaque `ak_`-prefixed secrets — pass the full value shown once at
 
 ```python
 client.jobs            # create / get / list / cancel / confirm / watch
-client.videos          # upload helpers, multipart, create_from_url, get / list / update / delete / watch, get_stats / list_top_videos / get_seo_markup / generate_insights / generate_highlights / translate_captions
+client.uploads         # put_file (upload a local file: single PUT or multipart, retries, progress)
+client.videos          # wait_until_ready, upload helpers, multipart, create_from_url, get / list / update / delete / watch, get_stats / list_top_videos / get_seo_markup / generate_insights / generate_highlights / translate_captions
                        #   + create_playback_token
                        #   + get_viewer_progress / list_viewer_progress / delete_viewer_data
                        #   + summarize_viewer_progress / create_progress_export / get_progress_export
@@ -292,6 +293,58 @@ client.webhooks        # construct_event / verify_signature (signature-verificat
 ```
 
 ## Videos
+
+### Upload a file
+
+`client.uploads.put_file` uploads a local file and returns the hosted video. A file that fits
+in one part (25 MiB by default) goes up as a single PUT; a larger one is sent as a multipart
+upload with 4 parts in flight. Each part is retried on network errors, 5xx, 408 and 429 (4
+retries, jittered backoff), and a part URL that expired is signed again. If the upload cannot
+finish, it is aborted on the server before the error reaches you. Up to 5 GB.
+
+```python
+from transcodely import UploadProgress
+
+
+def show(p: UploadProgress) -> None:
+    print(f"{p.percent}% ({p.parts_completed}/{p.total_parts} parts)")
+
+
+video = client.uploads.put_file(
+    "./talk.mp4",              # a path, bytes, or a binary file object
+    title="Conference talk",
+    visibility="unlisted",
+    on_progress=show,          # before the first part, then once per part
+)
+print(video.id, video.status)  # "vid_...", "processing"
+```
+
+The filename and content type come from the path. For `bytes`, or a file object without a
+`name`, pass `filename=`; a file object that cannot seek also needs `size_bytes=`. `app_id=`
+is optional with an API key (the key's app is used). The app's hosting is set up by its first
+upload, so that one can take a few seconds longer. Tune the transfer with `part_size=`,
+`concurrency=`, `max_retries=`, `retry_base_delay=` and `part_timeout=`.
+
+Failures with the bytes raise `UploadError` (`http_status` is set when the storage endpoint
+answered with an HTTP error); API refusals raise their usual error classes.
+
+### Wait until a video is ready
+
+```python
+from transcodely import VideoFailedError, WaitTimeoutError
+
+try:
+    video = client.videos.wait_until_ready(video.id, timeout=1800)
+    print(video.playback_url, video.embed_url)
+except VideoFailedError as err:
+    print(err)  # "video vid_... failed to process: <the video's error_message>"
+except WaitTimeoutError:
+    print("still processing; call wait_until_ready again to keep waiting")
+```
+
+It reads the video every 2 seconds (`poll_interval=`). `timeout` is in seconds (default
+1800; `None` waits without limit). `VideoFailedError` is raised when the video is in `error`,
+or `archived` or `deleted`; `err.video` is the last snapshot read. A timeout cancels nothing.
 
 ### One-call ingest from a URL
 
