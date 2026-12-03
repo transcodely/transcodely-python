@@ -7,7 +7,7 @@ from typing import Any
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import organization_pb2
-from ._helpers import assign_pagination, fill_from_dict
+from ._helpers import assign_pagination, fill_from_dict, first_page_offset
 
 _SERVICE = "transcodely.v1.OrganizationService"
 
@@ -56,12 +56,29 @@ class Organizations:
     def list(
         self,
         *,
+        include_inactive: bool | None = None,
         limit: int | None = None,
+        offset: int | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[organization_pb2.Organization]:
-        def fetch(cursor: str | None) -> PageContents[organization_pb2.Organization]:
+        """Organizations, newest first.
+
+        ``include_inactive=True`` adds suspended and deleted organizations.
+        ``offset`` skips rows on the first page only; pass a saved
+        ``next_cursor`` as ``cursor`` to resume a walk.
+        """
+
+        def fetch(page_cursor: str | None) -> PageContents[organization_pb2.Organization]:
             req = organization_pb2.ListOrganizationsRequest()
-            assign_pagination(req.pagination, limit=limit, cursor=cursor)
+            if include_inactive is not None:
+                req.include_inactive = include_inactive
+            assign_pagination(
+                req.pagination,
+                limit=limit,
+                cursor=page_cursor,
+                offset=first_page_offset(offset, page_cursor, cursor),
+            )
             res = self._t.unary(
                 _SERVICE, "List", req, organization_pb2.ListOrganizationsResponse(), opts
             )
@@ -70,4 +87,4 @@ class Organizations:
                 next_cursor=res.pagination.next_cursor or None,
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)

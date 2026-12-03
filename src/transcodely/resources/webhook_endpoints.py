@@ -127,7 +127,9 @@ class WebhookEndpoints:
         self,
         *,
         app_id: str | None = None,
+        include_health: bool | None = None,
         limit: int | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[webhook_pb2.WebhookEndpoint]:
         """List webhook endpoints, newest first.
@@ -135,13 +137,16 @@ class WebhookEndpoints:
         ``app_id`` is an optional filter. An API-key caller may omit it and get
         their key's own app; passing a different app's ID is refused with
         ``permission_denied``. A portal user who omits it gets the endpoints of
-        every app in the organization.
+        every app in the organization. ``include_health=True`` fills each
+        endpoint's ``health`` with a rolling 24-hour delivery summary.
         """
 
         def fetch(cursor: str | None) -> PageContents[webhook_pb2.WebhookEndpoint]:
             req = webhook_pb2.ListWebhookEndpointsRequest()
             if app_id is not None:
                 req.app_id = app_id
+            if include_health is not None:
+                req.include_health = include_health
             pagination = common_pb2.PaginationRequest()
             if limit is not None:
                 pagination.limit = limit
@@ -160,7 +165,7 @@ class WebhookEndpoints:
                 next_cursor=res.pagination.next_cursor or None,
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)
 
     def rotate_secret(
         self, id: str, opts: CallOptions | None = None
@@ -209,6 +214,7 @@ class WebhookEndpoints:
         event_id: str | None = None,
         status: str | None = None,
         limit: int | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[webhook_pb2.WebhookDelivery]:
         """List delivery attempts. At least one of ``endpoint_id`` / ``event_id``
@@ -240,7 +246,7 @@ class WebhookEndpoints:
                 next_cursor=res.pagination.next_cursor or None,
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)
 
     def get_health(
         self,

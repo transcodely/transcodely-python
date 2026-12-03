@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping
+from collections.abc import Generator, Mapping, Sequence
+from datetime import datetime
 from typing import Any, cast
 
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..streaming import watch
 from ..v1 import job_pb2
-from ._helpers import assign_pagination, fill_from_dict, resolve_enum
+from ._helpers import assign_pagination, fill_from_dict, first_page_offset, resolve_enum
 
 _SERVICE = "transcodely.v1.JobService"
 
@@ -114,36 +115,64 @@ class Jobs:
         self,
         *,
         status: int | str | None = None,
+        statuses: Sequence[int | str] | None = None,
+        metadata: Mapping[str, str] | None = None,
+        app_id: str | None = None,
+        created_after: datetime | None = None,
+        created_before: datetime | None = None,
         limit: int | None = None,
         offset: int | None = None,
+        cursor: str | None = None,
         pagination: Mapping[str, Any] | None = None,
         opts: CallOptions | None = None,
     ) -> Page[job_pb2.Job]:
-        """List jobs, optionally filtered by ``status``.
+        """List jobs, newest first, optionally filtered.
 
-        ``status`` accepts the simplified lowercase string (``"processing"``) or the
-        raw ``JobStatus`` int. Pagination may be given as ``limit`` / ``offset``
-        keyword args or as a ``pagination={"limit": ..., "offset": ..., "cursor": ...}``
-        mapping; explicit keyword args take precedence over the mapping.
+        ``status`` / ``statuses`` accept the simplified lowercase string
+        (``"processing"``) or the raw ``JobStatus`` int; a non-empty
+        ``statuses`` matches any of its values and replaces ``status``.
+        ``metadata`` keeps jobs carrying every given pair exactly (at most 10
+        pairs). ``created_after`` / ``created_before`` are inclusive.
+        ``app_id`` is optional for an API-key caller (the key's own app is
+        used).
+
+        ``limit`` is at most 100 (the API defaults to 20). ``cursor`` starts the
+        list at a saved ``next_cursor`` (a bare job id is accepted too);
+        ``offset`` skips rows; it is sent with the first page only (the API
+        honours it only when no cursor is given), and later pages follow the
+        cursor. Pagination
+        may also be given as a ``pagination={"limit": ..., "offset": ...,
+        "cursor": ...}`` mapping; explicit keyword args take precedence.
         """
         status_value = (
             resolve_enum(status, job_pb2.JobStatus.DESCRIPTOR) if status is not None else None
         )
+        statuses_values = [resolve_enum(s, job_pb2.JobStatus.DESCRIPTOR) for s in statuses or []]
         pag = dict(pagination) if pagination else {}
         eff_limit = limit if limit is not None else pag.get("limit")
         eff_offset = offset if offset is not None else pag.get("offset")
-        start_cursor = pag.get("cursor")
+        start_cursor = cursor if cursor is not None else pag.get("cursor")
 
-        def fetch(cursor: str | None) -> PageContents[job_pb2.Job]:
+        def fetch(page_cursor: str | None) -> PageContents[job_pb2.Job]:
             req = job_pb2.ListJobsRequest()
             if status_value is not None:
                 # resolve_enum returns a plain int; the field is typed as the enum.
                 req.status = cast("job_pb2.JobStatus", status_value)
+            if statuses_values:
+                req.statuses.extend(cast("list[job_pb2.JobStatus]", statuses_values))
+            if metadata:
+                req.metadata.update(dict(metadata))
+            if app_id is not None:
+                req.app_id = app_id
+            if created_after is not None:
+                req.created_after.FromDatetime(created_after)
+            if created_before is not None:
+                req.created_before.FromDatetime(created_before)
             assign_pagination(
                 req.pagination,
                 limit=eff_limit,
-                cursor=cursor if cursor is not None else start_cursor,
-                offset=eff_offset,
+                cursor=page_cursor,
+                offset=first_page_offset(eff_offset, page_cursor, start_cursor),
             )
             res = self._t.unary(_SERVICE, "List", req, job_pb2.ListJobsResponse(), opts)
             return PageContents(
@@ -151,7 +180,7 @@ class Jobs:
                 next_cursor=res.pagination.next_cursor or None,
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=start_cursor)
 
     def cancel(self, id: str, opts: CallOptions | None = None) -> job_pb2.Job:
         req = job_pb2.CancelJobRequest(id=id)

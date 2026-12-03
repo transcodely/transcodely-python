@@ -826,7 +826,22 @@ print(page.items, page.next_cursor)
 # All items, automatically across pages
 for job in client.jobs.list(limit=50).auto_paging_iter():
     print(job.id)
+
+# Filters stay the same on every page
+failed = client.jobs.list(statuses=["failed", "canceled"], metadata={"batch": "2026-12"})
+for job in failed.auto_paging_iter():
+    print(job.id, job.status)
+
+# Resume a walk later from a saved cursor
+page = client.jobs.list(cursor=saved_cursor)
 ```
+
+Cursors (`page.next_cursor`) are opaque strings: store them and pass them back
+unchanged as `cursor=`, with the same filters; never build or parse one. An empty
+cursor (`None`) means the last page. `auto_paging_iter()` does this for you and stops
+with an `APIError` instead of looping if the API ever hands the same cursor out twice.
+Lists that take `offset=` apply it to the first page only; later pages follow the cursor.
+`videos.list()` sends `page_size=20` when you give none.
 
 ## Idempotency
 

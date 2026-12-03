@@ -7,7 +7,7 @@ from typing import Any, cast
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import user_pb2
-from ._helpers import assign_pagination, fill_from_dict, resolve_enum
+from ._helpers import assign_pagination, fill_from_dict, first_page_offset, resolve_enum
 
 _SERVICE = "transcodely.v1.UserService"
 
@@ -34,26 +34,35 @@ class Users:
         *,
         status: int | str | None = None,
         limit: int | None = None,
+        offset: int | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[user_pb2.User]:
         """List users, optionally filtered by ``status``.
 
         ``status`` accepts the simplified lowercase string (``"active"``,
         ``"suspended"``, ``"deleted"``) or the raw ``UserStatus`` int.
+        ``offset`` skips rows on the first page only; pass a saved
+        ``next_cursor`` as ``cursor`` to resume a walk.
         """
         status_value = (
             resolve_enum(status, user_pb2.UserStatus.DESCRIPTOR) if status is not None else None
         )
 
-        def fetch(cursor: str | None) -> PageContents[user_pb2.User]:
+        def fetch(page_cursor: str | None) -> PageContents[user_pb2.User]:
             req = user_pb2.ListUsersRequest()
             if status_value is not None:
                 # resolve_enum returns a plain int; the field is typed as the enum.
                 req.status = cast("user_pb2.UserStatus", status_value)
-            assign_pagination(req.pagination, limit=limit, cursor=cursor)
+            assign_pagination(
+                req.pagination,
+                limit=limit,
+                cursor=page_cursor,
+                offset=first_page_offset(offset, page_cursor, cursor),
+            )
             res = self._t.unary(_SERVICE, "List", req, user_pb2.ListUsersResponse(), opts)
             return PageContents(
                 items=list(res.users), next_cursor=res.pagination.next_cursor or None
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)

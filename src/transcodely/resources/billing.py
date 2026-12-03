@@ -41,6 +41,7 @@ class Billing:
         self,
         *,
         limit: int | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[billing_pb2.Invoice]:
         """Page through finalized invoices, newest period first.
@@ -62,7 +63,7 @@ class Billing:
                 next_cursor=res.pagination.next_cursor or None,
             )
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)
 
     def retrieve(self, invoice_id: str, opts: CallOptions | None = None) -> billing_pb2.Invoice:
         """Retrieve one invoice by ID (``inv_*``), including its line items."""

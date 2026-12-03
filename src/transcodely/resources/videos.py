@@ -28,6 +28,8 @@ _SERVICE = "transcodely.v1.VideoService"
 DEFAULT_WAIT_TIMEOUT = 1800.0
 #: Default seconds between two reads in :meth:`Videos.wait_until_ready`.
 DEFAULT_POLL_INTERVAL = 2.0
+#: Page size :meth:`Videos.list` sends when none is given (the API accepts 1 to 100).
+DEFAULT_PAGE_SIZE = 20
 
 # Statuses a video never leaves for "ready".
 _NEVER_READY = ("archived", "deleted")
@@ -170,20 +172,33 @@ class Videos:
         *,
         page_size: int | None = None,
         status: str | None = None,
+        app_id: str | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[video_pb2.Video]:
-        def fetch(cursor: str | None) -> PageContents[video_pb2.Video]:
-            req = video_pb2.ListVideosRequest()
-            if page_size is not None:
-                req.page_size = page_size
+        """Videos, newest first.
+
+        ``page_size`` is 1 to 100 (default 20). ``status`` keeps videos in one
+        status (``"ready"``, ``"processing"``, ...). ``app_id`` is optional for
+        an API-key caller (the key's own app is used). Pass a saved
+        ``next_cursor`` (the response's ``next_page_token``) as ``cursor`` to
+        resume a walk.
+        """
+        size = DEFAULT_PAGE_SIZE if page_size is None else page_size
+
+        def fetch(page_cursor: str | None) -> PageContents[video_pb2.Video]:
+            # ListVideosRequest.page_size must be 1 to 100: never send 0.
+            req = video_pb2.ListVideosRequest(page_size=size)
             if status is not None:
                 req.status = status
-            if cursor is not None:
-                req.page_token = cursor
+            if app_id is not None:
+                req.app_id = app_id
+            if page_cursor:
+                req.page_token = page_cursor
             res = self._t.unary(_SERVICE, "List", req, video_pb2.ListVideosResponse(), opts)
             return PageContents(items=list(res.videos), next_cursor=res.next_page_token or None)
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)
 
     def update(self, **kwargs: Any) -> video_pb2.Video:
         req = fill_from_dict(video_pb2.UpdateVideoRequest(), kwargs)
@@ -547,6 +562,7 @@ class Videos:
         updated_after: datetime | None = None,
         app_id: str | None = None,
         page_size: int | None = None,
+        cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[viewer_progress_pb2.ViewerProgress]:
         """Progress records in the app, most recently updated first.
@@ -555,7 +571,8 @@ class Videos:
         (every viewer's record of that video) or ``tag`` (every viewer's records
         of the videos carrying the tag, at most 200 videos). ``completed`` and
         ``updated_after`` narrow the list; ``page_size`` is 1 to 100 (default
-        20). A record a viewer is still playing moves to the front when it is
+        20). Pass a saved ``next_cursor`` as ``cursor`` to resume a walk. A
+        record a viewer is still playing moves to the front when it is
         updated, so it can appear twice or be missed during one walk; for a
         consistent copy of many records use :meth:`create_progress_export`.
         """
@@ -587,7 +604,7 @@ class Videos:
             )
             return PageContents(items=list(res.progress), next_cursor=res.next_page_token or None)
 
-        return Page(fetch)
+        return Page(fetch, start_cursor=cursor)
 
     def delete_viewer_data(self, **kwargs: Any) -> viewer_progress_pb2.DeleteViewerDataResponse:
         """Delete every progress record of one viewer in the app, for an erasure request.
