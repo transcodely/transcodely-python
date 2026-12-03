@@ -25,6 +25,7 @@ import httpx
 from google.protobuf import json_format
 from google.protobuf.message import Message
 
+from .._transport.error_mapping import sanitized_cause
 from .._transport.transport import Transport
 from ..errors import (
     IdempotentReplayError,
@@ -706,7 +707,7 @@ class Uploads:
         ``invalidate`` is what makes a 403 retryable: it is passed on the
         multipart path, where the URL can be re-signed, and omitted for the
         single PUT, where there is nothing new to try."""
-        last: Exception | None = None
+        last: BaseException | None = None
         for attempt in range(retry.max_retries + 1):
             if stop.is_set():
                 raise _Stopped(f"part {part_number}: upload stopped")
@@ -722,19 +723,25 @@ class Uploads:
                 retryable = status is not None and _is_retryable_status(
                     status, invalidate is not None
                 )
-            except httpx.TransportError as exc:
-                last = exc
-                retryable = True
+            except (httpx.HTTPError, httpx.InvalidURL, httpx.StreamError) as exc:
+                # Never keep the httpx exception itself: it holds the request,
+                # whose URL is the presigned (bearer) storage URL, and some
+                # messages embed that URL. Keep a sanitized copy instead.
+                last = sanitized_cause(exc)
+                retryable = isinstance(exc, httpx.TransportError)
             if not retryable or attempt == retry.max_retries:
                 break
             delay = retry.base_delay * (2**attempt) * (0.5 + random.random() * 0.5)
             if _backoff(stop, min(delay, _MAX_RETRY_DELAY)):
                 raise _Stopped(f"part {part_number}: upload stopped")
 
-        status = last.http_status if isinstance(last, UploadError) else None
-        raise UploadError(
-            f"part {part_number} failed to upload: {last}", http_status=status
-        ) from last
+        # Raised outside any except block, so nothing unsanitized is chained.
+        if isinstance(last, UploadError):
+            raise UploadError(
+                f"part {part_number} failed to upload: {last}", http_status=last.http_status
+            ) from last
+        detail = f"{type(last).__name__}: {last}" if last is not None else "unknown error"
+        raise UploadError(f"part {part_number} failed to upload: {detail}") from last
 
     def _put(self, url: str, body: bytes, content_type: str, timeout: float | None) -> str:
         if self._storage is None:
