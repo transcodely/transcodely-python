@@ -863,7 +863,8 @@ client.jobs.cancel("job_a1b2c3d4e5f6", opts=CallOptions(idempotency_key="cancel-
 What the API answers a retry with a key it has already seen:
 
 - **Same key, same body, same API key, first call succeeded:** the first response, unchanged.
-  `client.last_idempotent_replayed` is `True` after such a replay.
+  `client.last_idempotent_replayed` is `True` after such a replay (read it right after the
+  call; it is last-writer-wins when several threads share the client).
 - **Same, but the first response carried a secret or a signed URL** (an upload URL, a
   playback token, a new API key or webhook secret, ...): the API does not store those, so it
   answers `IdempotentReplayError` (a `ConflictError`, HTTP 409) whose `resource_ids` names what
@@ -997,7 +998,10 @@ print(client.last_request_id)  # "req_..."
 Every API response carries the API's id for the request in its `X-Request-Id` header.
 `client.last_request_id` is the id of the latest response (`None` when the request got no
 response), and errors carry it as `err.request_id`. Treat it as an opaque string: log it and
-quote it to support, but do not parse it.
+quote it to support, but do not parse it. `last_request_id` and `last_idempotent_replayed`
+are last-writer-wins: if several threads share the client (`uploads.put_file` itself calls
+the API from worker threads to re-sign part URLs), they describe whichever request finished
+last, so prefer `err.request_id` on a failed call.
 
 ## Versioning
 

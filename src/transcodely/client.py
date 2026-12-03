@@ -99,6 +99,11 @@ class Transcodely:
         response. Treat it as an opaque string: log it and quote it to
         support, but do not parse it. Errors carry the same id as
         ``err.request_id``.
+
+        Last writer wins: when the client is used from several threads
+        (including ``uploads.put_file``, which calls the API from worker
+        threads to re-sign part URLs), this is whichever request finished
+        last. Prefer ``err.request_id`` for a failed call.
         """
         return self._transport.last_request_id
 
@@ -112,6 +117,10 @@ class Transcodely:
         running it again. The SDK reuses one key across its own automatic
         retries, so this is how you tell that a retried write had already
         succeeded.
+
+        Last writer wins, like :attr:`last_request_id`: read it right after
+        the call, from the thread that made it, and only when no other thread
+        is using the client.
         """
         return self._transport.last_idempotent_replayed
 

@@ -9,7 +9,9 @@ on ``.request``, so a naively chained exception leaks it through ``str()``,
 
 from __future__ import annotations
 
+import os
 import traceback
+import types
 from collections.abc import Callable, Iterator
 
 import httpx
@@ -84,6 +86,32 @@ def _assert_no_url(err: BaseException) -> None:
         assert SIGNATURE not in text, text
         assert "storage.invalid" not in text, text
         assert "X-Amz-" not in text, text
+    _assert_no_signature_in_frame_locals(err)
+
+
+def _sdk_frames(err: BaseException) -> Iterator[types.FrameType]:
+    """Every SDK frame on the tracebacks reachable from ``err``."""
+    for e in _chain(err):
+        tb = e.__traceback__
+        while tb is not None:
+            if f"{os.sep}transcodely{os.sep}" in tb.tb_frame.f_code.co_filename and (
+                f"{os.sep}tests{os.sep}" not in tb.tb_frame.f_code.co_filename
+            ):
+                yield tb.tb_frame
+            tb = tb.tb_next
+
+
+def _assert_no_signature_in_frame_locals(err: BaseException) -> None:
+    # Error trackers (Sentry, ...) capture the repr of every local of every
+    # frame on the traceback: a signed URL held in one leaks with the error.
+    frames = list(_sdk_frames(err))
+    assert frames, "expected SDK frames on the traceback"
+    for frame in frames:
+        for name, value in frame.f_locals.items():
+            text = repr(value)
+            assert SIGNATURE not in text, (
+                f"{frame.f_code.co_name}() local {name!r} holds the signed URL: {text[:200]}"
+            )
 
 
 def test_connect_failure_leaks_no_url() -> None:
@@ -170,6 +198,53 @@ def test_api_connection_errors_leak_no_url() -> None:
     )
     with pytest.raises(APIConnectionError) as info:
         c.jobs.get("job_a1b2c3d4e5f6")
+    _assert_no_url(info.value)
+    assert "api.invalid" not in "".join(traceback.format_exception(info.value))
+    assert isinstance(info.value.__cause__, httpx.ConnectError)
+
+
+def test_multipart_part_failure_keeps_no_signed_url_in_frame_locals() -> None:
+    size = uploads_mod.MIN_PART_SIZE * 2
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "storage.invalid":
+            return httpx.Response(400, content=b"<Error><Code>AccessDenied</Code></Error>")
+        method = request.url.path.rsplit("/", 1)[-1]
+        if method == "CreateMultipartUpload":
+            parts = [
+                {"part_number": n, "upload_url": f"{SIGNED_URL}&partNumber={n}"} for n in (1, 2)
+            ]
+            return httpx.Response(200, json={"video": VIDEO, "upload_id": "2~AbC", "parts": parts})
+        if method == "AbortMultipartUpload":
+            return httpx.Response(200, json={})
+        raise AssertionError(f"unexpected RPC {method}")
+
+    c = Transcodely(
+        api_key="ak_test",
+        base_url="https://api.invalid",
+        max_retries=0,
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    with pytest.raises(UploadError) as info:
+        c.uploads.put_file(b"\0" * size, filename="x.mp4", part_size=uploads_mod.MIN_PART_SIZE)
+    assert info.value.http_status == 400
+    _assert_no_url(info.value)
+
+
+def test_stream_connection_errors_leak_no_url() -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError(
+            f"could not connect to {request.url}?X-Amz-Signature={SIGNATURE}", request=request
+        )
+
+    c = Transcodely(
+        api_key="ak_test",
+        base_url="https://api.invalid",
+        max_retries=0,
+        http_client=httpx.Client(transport=httpx.MockTransport(refuse)),
+    )
+    with pytest.raises(APIConnectionError) as info:
+        list(c.jobs.watch("job_a1b2c3d4e5f6", max_reconnects=0))
     _assert_no_url(info.value)
     assert "api.invalid" not in "".join(traceback.format_exception(info.value))
     assert isinstance(info.value.__cause__, httpx.ConnectError)

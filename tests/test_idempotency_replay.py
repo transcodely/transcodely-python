@@ -193,3 +193,68 @@ def test_put_file_multipart_raises_both_ids_and_aborts_the_upload() -> None:
 
     abort = json.loads(fake.requests[-1].content)
     assert abort == {"id": VIDEO_ID, "upload_id": "mpu_created_first"}
+
+
+# ---------------------------------------------------------------------------
+# Which response headers count as resource ids
+# ---------------------------------------------------------------------------
+
+
+def _mapped(headers: dict[str, str]) -> object:
+    from transcodely._transport.error_mapping import map_http_error
+
+    return map_http_error(
+        status=409,
+        body={"code": "already_exists", "message": "replay"},
+        # Encoded as latin-1, as a non-ASCII header value arrives off the wire.
+        headers=httpx.Headers([(k.encode(), v.encode("latin-1")) for k, v in headers.items()]),
+    )
+
+
+def test_resource_ids_keep_storage_upload_ids_verbatim() -> None:
+    upload_id = "2~AbC-dEf_GhI.jkl+MNO/pqr=="
+    err = _mapped({"idempotent-replay": "1", "video-id": VIDEO_ID, "upload-id": upload_id})
+    assert isinstance(err, IdempotentReplayError)
+    assert err.resource_ids == {"video_id": VIDEO_ID, "upload_id": upload_id}
+
+
+def test_resource_ids_skip_infrastructure_headers() -> None:
+    err = _mapped(
+        {
+            "idempotent-replay": "1",
+            "video-id": VIDEO_ID,
+            "x-request-id": "req_a1b2c3d4e5f6g7h8",
+            "cf-request-id": "07a1b2c3d4000000",
+            "cf-ray-id": "8a1b2c3d4e5f6a7b",
+            "fly-request-id": "01HXYZ",
+            "fly-edge-id": "fra",
+            "x-cloud-trace-id": "abc",
+            "request-id": "abc",
+            "trace-id": "abc",
+            "upstream-trace-id": "abc",
+            "edge-ray-id": "abc",
+        }
+    )
+    assert isinstance(err, IdempotentReplayError)
+    assert err.resource_ids == {"video_id": VIDEO_ID}
+
+
+def test_resource_ids_skip_values_that_are_not_ids() -> None:
+    err = _mapped(
+        {
+            "idempotent-replay": "1",
+            "video-id": VIDEO_ID,
+            "key-id": "has a space",
+            "endpoint-id": "x" * 257,
+            "app-id": "café",
+        }
+    )
+    assert isinstance(err, IdempotentReplayError)
+    assert err.resource_ids == {"video_id": VIDEO_ID}
+
+
+def test_resource_ids_need_the_replay_marker() -> None:
+    from transcodely._transport.error_mapping import _replayed_resource_ids
+
+    assert _replayed_resource_ids(httpx.Headers({"video-id": VIDEO_ID})) == {}
+    assert not isinstance(_mapped({"video-id": VIDEO_ID}), IdempotentReplayError)

@@ -145,11 +145,13 @@ class Transport:
         self._logger = logger
         #: The API's id for the most recent request (its ``X-Request-Id``
         #: response header), Stripe-style; ``None`` when that request got no
-        #: response. An opaque string: log it, do not parse it.
+        #: response. An opaque string: log it, do not parse it. Last writer
+        #: wins across threads.
         self.last_request_id: str | None = None
         #: Whether the most recent response was the API replaying the first
         #: response to an earlier call with the same Idempotency-Key
         #: (``Idempotent-Replayed: true``) rather than running the call again.
+        #: Last writer wins across threads.
         self.last_idempotent_replayed: bool = False
 
     @property
@@ -227,7 +229,7 @@ class Transport:
         url = f"{self.base_url}/{service_name}/{method_name}"
         headers = self._build_headers(opts, "application/connect+json")
         body = _encode_envelope(0, json_codec.serialize(request))
-        failure: httpx.HTTPError | None = None
+        failure: BaseException | None = None
         try:
             with self._client.stream(
                 "POST",
@@ -260,28 +262,31 @@ class Transport:
                         return
                     yield json_codec.deserialize(payload, response_factory())
         except httpx.HTTPError as exc:
-            failure = exc
+            # Keep only a sanitized copy (see _post).
+            failure = sanitized_cause(exc)
         if failure is not None:
-            # Raised outside the except block so the httpx exception, which
-            # carries the request and its URL, is not chained as __context__.
+            # Raised outside the except block so the httpx exception is not
+            # chained as __context__.
             self._record_response(None)
-            raise connection_error(sanitized_cause(failure))
+            raise connection_error(failure)
 
     # ---------- helpers ----------
 
     def _post(
         self, url: str, body: bytes, headers: dict[str, str], timeout: float | None
     ) -> httpx.Response:
-        failure: httpx.HTTPError | None = None
+        failure: BaseException | None = None
         try:
             resp = self._client.post(url, content=body, headers=headers, timeout=timeout)
         except httpx.HTTPError as exc:
-            failure = exc
+            # Keep only a sanitized copy: the httpx exception carries the
+            # request and its URL, and may embed the URL in its message.
+            failure = sanitized_cause(exc)
         if failure is not None:
-            # Raised outside the except block so the httpx exception, which
-            # carries the request and its URL, is not chained as __context__.
+            # Raised outside the except block so the httpx exception is not
+            # chained as __context__.
             self._record_response(None)
-            raise connection_error(sanitized_cause(failure))
+            raise connection_error(failure)
         self._record_response(resp)
         return resp
 

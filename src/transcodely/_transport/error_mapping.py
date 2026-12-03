@@ -86,17 +86,26 @@ def map_http_error(*, status: int, body: Any, headers: Mapping[str, str]) -> Tra
     return APIError(message, **kwargs)
 
 
-# Response metadata of an idempotent-replay refusal that is not a resource id.
-_NOT_RESOURCE_ID_HEADERS = frozenset({"x-request-id"})
+# Headers that end in "-id" but are request/trace ids or belong to proxies and
+# CDNs in front of the API, never ids of what a replayed call created.
+_NOT_RESOURCE_ID_SUFFIXES = ("request-id", "trace-id", "ray-id")
+_NOT_RESOURCE_ID_PREFIXES = ("x-", "cf-", "fly-")
+# Printable ASCII without spaces, at most 256 characters. Deliberately wider
+# than word characters: storage multipart upload ids look like "2~AbC...".
+_RESOURCE_ID_VALUE = re.compile(r"[\x21-\x7e]{1,256}")
 
 
 def _replayed_resource_ids(headers: Mapping[str, str]) -> dict[str, str]:
     """The ids an ``already_exists`` replay refusal names, as ``{"video_id": ...}``.
 
-    The API sends one metadata entry per created resource, named after its
-    field with dashes (``video-id``, ``upload-id``); a unary Connect error
-    carries metadata as response headers.
+    Read only when the ``idempotent-replay: 1`` marker is present. The API
+    sends one metadata entry per created resource, named after its field
+    with dashes (``video-id``, ``upload-id``); a unary Connect error carries
+    metadata as response headers. Request/trace ids and proxy or CDN headers
+    are skipped, as are values that do not look like an id.
     """
+    if _header(headers, "idempotent-replay") != "1":
+        return {}
     items = getattr(headers, "items", None)
     if not callable(items):
         return {}
@@ -104,12 +113,14 @@ def _replayed_resource_ids(headers: Mapping[str, str]) -> dict[str, str]:
     for name, value in items():
         key = str(name).lower()
         if (
-            key.endswith("-id")
-            and not key.startswith("x-")
-            and key not in _NOT_RESOURCE_ID_HEADERS
-            and value
+            not key.endswith("-id")
+            or key.endswith(_NOT_RESOURCE_ID_SUFFIXES)
+            or key.startswith(_NOT_RESOURCE_ID_PREFIXES)
         ):
-            ids[key.replace("-", "_")] = str(value)
+            continue
+        text = str(value)
+        if _RESOURCE_ID_VALUE.fullmatch(text):
+            ids[key.replace("-", "_")] = text
     return ids
 
 
