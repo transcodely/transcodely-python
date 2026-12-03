@@ -4,6 +4,13 @@ All notable changes to the Transcodely Python SDK will be documented in this fil
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Breaking changes are allowed on minor bumps until 1.0.0.
 
+## [0.3.27](https://github.com/transcodely/transcodely-python/compare/v0.3.26...v0.3.27) (2026-12-03)
+
+
+### Features
+
+* add uploads.put_file and videos.wait_until_ready ([#95](https://github.com/transcodely/transcodely-python/issues/95)) ([86b97c3](https://github.com/transcodely/transcodely-python/commit/86b97c3fe05344a6f251196311949d3d9ccd09b0))
+
 ## [0.3.26](https://github.com/transcodely/transcodely-python/compare/v0.3.25...v0.3.26) (2026-11-29)
 
 
