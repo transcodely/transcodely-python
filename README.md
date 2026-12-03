@@ -345,6 +345,8 @@ except WaitTimeoutError:
 It reads the video every 2 seconds (`poll_interval=`). `timeout` is in seconds (default
 1800; `None` waits without limit). `VideoFailedError` is raised when the video is in `error`,
 or `archived` or `deleted`; `err.video` is the last snapshot read. A timeout cancels nothing.
+Call it once the upload has completed: a video still `uploading` is waiting for its bytes, so
+waiting on it runs out the whole timeout.
 
 ### One-call ingest from a URL
 

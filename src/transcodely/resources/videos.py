@@ -114,20 +114,29 @@ class Videos:
         returned video carries ``playback_url``, ``embed_url`` and the rest of
         the playback surface.
 
+        Call it after the upload has completed (``uploads.put_file`` returns
+        then). A video still in ``uploading`` is waiting for its bytes, not
+        processing, so waiting on it runs out the whole ``timeout``.
+
         Args:
             id: The video id (``vid_...``).
             timeout: Seconds to wait in total. Default 1800 (30 minutes).
                 ``None`` waits without limit.
-            poll_interval: Seconds between two reads. Default 2.
+            poll_interval: Seconds between two reads, more than 0. Default 2.
             opts: Per-call options for each read.
 
         Raises:
+            ValueError: ``poll_interval`` is 0 or less, or ``timeout`` is negative.
             VideoFailedError: The video is in ``error`` (the message carries its
                 ``error_message``), or is ``archived`` or ``deleted``.
             WaitTimeoutError: ``timeout`` passed while the video was still
                 processing. Nothing is canceled; call again to keep waiting.
             NotFoundError: No such video in this app.
         """
+        if poll_interval <= 0:
+            raise ValueError(f"poll_interval must be more than 0 seconds, got {poll_interval}")
+        if timeout is not None and timeout < 0:
+            raise ValueError(f"timeout must be 0 or more seconds, or None, got {timeout}")
         deadline = None if timeout is None else _monotonic() + timeout
         while True:
             video = self.get(id, opts)

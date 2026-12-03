@@ -15,7 +15,6 @@ import functools
 import os
 import random
 import threading
-import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
@@ -72,8 +71,32 @@ _MAX_RETRY_DELAY = 10.0
 # Part numbers the API accepts in one GetUploadPartUrls call.
 _URL_BATCH_SIZE = 100
 
-# Patched by tests so retries do not really sleep.
-_sleep = time.sleep
+
+def _backoff(stop: threading.Event, seconds: float) -> bool:
+    """Wait out a retry delay; returns True early if the upload was stopped.
+    Patched by tests so retries do not really wait."""
+    return stop.wait(seconds)
+
+
+class _Stopped(Exception):
+    """A lane gave up because another lane failed or the caller interrupted."""
+
+
+def _storage_client(api_client: httpx.Client) -> httpx.Client:
+    """A client for presigned storage PUTs that carries none of the API
+    client's default headers, auth or cookies, so a credential set on a custom
+    ``http_client`` never reaches the storage host. It reuses the API client's
+    connection pool and proxy mounts when they can be read, and is never closed
+    on its own: those belong to the API client."""
+    transport = getattr(api_client, "_transport", None)
+    mounts = getattr(api_client, "_mounts", None)
+    if not isinstance(transport, httpx.BaseTransport):
+        return httpx.Client(follow_redirects=False)
+    client = httpx.Client(transport=transport, follow_redirects=False)
+    if isinstance(mounts, dict):
+        client._mounts = dict(mounts)
+    return client
+
 
 #: Anything :meth:`Uploads.put_file` can read bytes from: a filesystem path,
 #: a bytes-like object, or a binary file object opened for reading.
@@ -375,6 +398,7 @@ class Uploads:
     def __init__(self, transport: Transport) -> None:
         self._t = transport
         self._videos = Videos(transport)
+        self._storage: httpx.Client | None = None
 
     def put_file(
         self,
@@ -438,13 +462,25 @@ class Uploads:
                 Calls never overlap, but may come from a worker thread.
 
         Raises:
+            ValueError: A numeric option is out of range (negative
+                ``max_retries``, ``concurrency`` below 1, ...).
             UploadError: The file is empty or over 5 GB, the filename is
                 missing or too long, the file changed size while being read, or
                 a part failed after every retry. A failed multipart upload is
-                aborted server-side first.
+                aborted server-side first, once every part in flight has
+                settled. When one part fails (or on Ctrl-C) the other parts
+                stop taking new work and cut their retry waits short.
             TranscodelyError: An API call was refused (billing, validation,
                 permissions); see the error classes.
         """
+        _validate_numbers(
+            size_bytes=size_bytes,
+            part_size=part_size,
+            concurrency=concurrency,
+            max_retries=max_retries,
+            retry_base_delay=retry_base_delay,
+            part_timeout=part_timeout,
+        )
         src = _resolve_source(source, filename, content_type, size_bytes)
         try:
             total = src.total_bytes
@@ -503,7 +539,9 @@ class Uploads:
         video_id = created.video.id if created.HasField("video") else ""
         if not video_id:
             raise UploadError("CreateUpload returned no video")
-        self._attempt(1, lambda: created.upload_url, None, body, src.content_type, retry)
+        self._attempt(
+            1, lambda: created.upload_url, None, body, src.content_type, retry, threading.Event()
+        )
         report(src.total_bytes, 1)
         done = self._videos.complete_upload(id=video_id)
         if not done.HasField("video"):
@@ -594,6 +632,7 @@ class Uploads:
                         body,
                         src.content_type,
                         retry,
+                        stopped,
                     )
                     with state_lock:
                         etags[number] = etag
@@ -617,10 +656,14 @@ class Uploads:
             raise
         finally:
             pool.shutdown(wait=True)
-        for f in futures:
-            exc = f.exception()
-            if exc is not None:
+        # Report the failure that stopped the upload, not a lane that merely
+        # gave up because of it.
+        errors = [e for e in (f.exception() for f in futures) if e is not None]
+        for exc in errors:
+            if not isinstance(exc, _Stopped):
                 raise exc
+        if errors:
+            raise errors[0]
         return etags
 
     # ---- one part -----------------------------------------------------------
@@ -633,6 +676,7 @@ class Uploads:
         body: bytes,
         content_type: str,
         retry: _RetryPolicy,
+        stop: threading.Event,
     ) -> str:
         """PUT one part (or the whole file) with retries; returns the ETag.
 
@@ -641,6 +685,8 @@ class Uploads:
         single PUT, where there is nothing new to try."""
         last: Exception | None = None
         for attempt in range(retry.max_retries + 1):
+            if stop.is_set():
+                raise _Stopped(f"part {part_number}: upload stopped")
             try:
                 return self._put(url(), body, content_type, retry.timeout)
             except UploadError as exc:
@@ -659,7 +705,8 @@ class Uploads:
             if not retryable or attempt == retry.max_retries:
                 break
             delay = retry.base_delay * (2**attempt) * (0.5 + random.random() * 0.5)
-            _sleep(min(delay, _MAX_RETRY_DELAY))
+            if _backoff(stop, min(delay, _MAX_RETRY_DELAY)):
+                raise _Stopped(f"part {part_number}: upload stopped")
 
         status = last.http_status if isinstance(last, UploadError) else None
         raise UploadError(
@@ -667,7 +714,9 @@ class Uploads:
         ) from last
 
     def _put(self, url: str, body: bytes, content_type: str, timeout: float | None) -> str:
-        res = self._t.http_client.put(
+        if self._storage is None:
+            self._storage = _storage_client(self._t.http_client)
+        res = self._storage.put(
             url, content=body, headers={"content-type": content_type}, timeout=timeout
         )
         if not 200 <= res.status_code < 300:
@@ -688,6 +737,29 @@ class Uploads:
                 "no ETag header; the upload cannot be completed without it"
             )
         return etag.replace('"', "")
+
+
+def _validate_numbers(
+    *,
+    size_bytes: int | None,
+    part_size: int | None,
+    concurrency: int,
+    max_retries: int,
+    retry_base_delay: float,
+    part_timeout: float | None,
+) -> None:
+    if size_bytes is not None and size_bytes < 0:
+        raise ValueError(f"size_bytes must be 0 or more, got {size_bytes}")
+    if part_size is not None and part_size <= 0:
+        raise ValueError(f"part_size must be positive, got {part_size}")
+    if concurrency < 1:
+        raise ValueError(f"concurrency must be at least 1, got {concurrency}")
+    if max_retries < 0:
+        raise ValueError(f"max_retries must be 0 or more, got {max_retries}")
+    if retry_base_delay < 0:
+        raise ValueError(f"retry_base_delay must be 0 or more, got {retry_base_delay}")
+    if part_timeout is not None and part_timeout <= 0:
+        raise ValueError(f"part_timeout must be positive or None, got {part_timeout}")
 
 
 @dataclass(frozen=True)

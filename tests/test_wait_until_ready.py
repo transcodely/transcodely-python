@@ -122,3 +122,24 @@ def test_api_errors_propagate(clock: Clock) -> None:
     rec = Recorder({"Get": [error(404, "not_found", "video not found")]})
     with pytest.raises(NotFoundError):
         client(rec).videos.wait_until_ready(VID)
+
+
+@pytest.mark.parametrize("poll_interval", [0, -1, -0.5])
+def test_non_positive_poll_interval_is_refused(clock: Clock, poll_interval: float) -> None:
+    rec = Recorder({"Get": [video("processing")]})
+    with pytest.raises(ValueError, match="poll_interval"):
+        client(rec).videos.wait_until_ready(VID, poll_interval=poll_interval)
+    assert rec.requests == []
+
+
+def test_negative_timeout_is_refused(clock: Clock) -> None:
+    rec = Recorder({"Get": [video("processing")]})
+    with pytest.raises(ValueError, match="timeout"):
+        client(rec).videos.wait_until_ready(VID, timeout=-1)
+    assert rec.requests == []
+
+
+def test_uploading_video_waits_out_the_timeout(clock: Clock) -> None:
+    rec = Recorder({"Get": [video("uploading")] * 10})
+    with pytest.raises(WaitTimeoutError, match="still uploading after 4 s"):
+        client(rec).videos.wait_until_ready(VID, timeout=4, poll_interval=2)

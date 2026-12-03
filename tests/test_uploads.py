@@ -11,6 +11,7 @@ import io
 import itertools
 import json
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -59,25 +60,30 @@ class FakeHosting:
         self.puts: list[httpx.Request] = []
         self.put_attempts: dict[str, int] = {}
         self.url_generation = 0
+        self.log: list[str] = []
         self._lock = threading.Lock()
 
     def part_url(self, n: int) -> str:
         return f"{STORAGE}/up?part={n}&gen={self.url_generation}"
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
-        with self._lock:
-            if request.url.host == "storage.invalid":
-                assert request.method == "PUT"
-                assert "authorization" not in request.headers
+        if request.url.host == "storage.invalid":
+            assert request.method == "PUT"
+            key = request.url.params.get("part", "0")
+            with self._lock:
                 self.puts.append(request)
-                key = request.url.params.get("part", "0")
                 attempt = self.put_attempts.get(key, 0)
                 self.put_attempts[key] = attempt + 1
-                return self.put_answer(request, attempt)
-
+            # Answered outside the lock so a slow part does not block the others.
+            res = self.put_answer(request, attempt)
+            with self._lock:
+                self.log.append(f"put {key} -> {res.status_code}")
+            return res
+        with self._lock:
             method = request.url.path.rsplit("/", 1)[-1]
             body = json.loads(request.content) if request.content else {}
             self.rpcs.append((method, body))
+            self.log.append(method)
             if method == "CreateUpload":
                 return httpx.Response(
                     200, json={"video": VIDEO, "upload_url": f"{STORAGE}/single?part=1"}
@@ -128,10 +134,19 @@ def make_client(fake: FakeHosting) -> Transcodely:
     )
 
 
+def storage_headers(fake: FakeHosting) -> list[httpx.Headers]:
+    return [r.headers for r in fake.puts]
+
+
 @pytest.fixture(autouse=True)
 def no_sleep(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     slept: list[float] = []
-    monkeypatch.setattr(uploads_mod, "_sleep", slept.append)
+
+    def record(stop: threading.Event, seconds: float) -> bool:
+        slept.append(seconds)
+        return stop.is_set()
+
+    monkeypatch.setattr(uploads_mod, "_backoff", record)
     return slept
 
 
@@ -511,3 +526,170 @@ class TestMultipart:
             concurrency=16,
         )
         assert len(fake.puts) == 2
+
+
+# ---------------------------------------------------------------------------
+# Credentials never reach the storage host
+# ---------------------------------------------------------------------------
+
+
+class TestStorageIsolation:
+    def _client(self, fake: FakeHosting, **kwargs: Any) -> Transcodely:
+        return Transcodely(
+            api_key="ak_test",
+            base_url="https://api.invalid",
+            max_retries=0,
+            http_client=httpx.Client(transport=httpx.MockTransport(fake), **kwargs),
+        )
+
+    def test_default_headers_of_a_custom_client_stay_off_storage(self) -> None:
+        fake = FakeHosting()
+        c = self._client(fake, headers={"Authorization": "Bearer ak_leaked", "X-Custom": "secret"})
+        c.uploads.put_file(payload(MIN_PART_SIZE + 1), filename="x.mp4", part_size=MIN_PART_SIZE)
+        assert len(fake.puts) == 2
+        for headers in storage_headers(fake):
+            assert "authorization" not in headers
+            assert "x-custom" not in headers
+
+    def test_auth_of_a_custom_client_stays_off_storage(self) -> None:
+        fake = FakeHosting()
+        c = self._client(fake, auth=("user", "pass"))
+        c.uploads.put_file(b"abc", filename="x.mp4")
+        assert "authorization" not in storage_headers(fake)[0]
+
+    def test_cookies_of_a_custom_client_stay_off_storage(self) -> None:
+        fake = FakeHosting()
+        c = self._client(fake, cookies={"session": "s3cret"})
+        c.uploads.put_file(b"abc", filename="x.mp4")
+        assert "cookie" not in storage_headers(fake)[0]
+
+
+# ---------------------------------------------------------------------------
+# Stopping: failures, Ctrl-C, and the order of the abort
+# ---------------------------------------------------------------------------
+
+
+def real_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(uploads_mod, "_backoff", lambda stop, seconds: stop.wait(seconds))
+
+
+class TestStopping:
+    def test_failure_cuts_another_lanes_backoff_short(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        real_backoff(monkeypatch)
+        part_one_tried = threading.Event()
+
+        def answer(request: httpx.Request, attempt: int) -> httpx.Response:
+            if request.url.params["part"] == "1":
+                part_one_tried.set()
+                return httpx.Response(500)  # retryable: lane 1 goes into a 30 s backoff
+            part_one_tried.wait(5)
+            time.sleep(0.1)
+            return httpx.Response(400)  # not retryable: lane 2 fails the upload
+
+        fake = FakeHosting(put=answer)
+        started = time.monotonic()
+        with pytest.raises(UploadError, match="part 2 failed to upload") as info:
+            make_client(fake).uploads.put_file(
+                payload(MIN_PART_SIZE + 1),
+                filename="x.mp4",
+                part_size=MIN_PART_SIZE,
+                concurrency=2,
+                max_retries=5,
+                retry_base_delay=30,
+            )
+        assert time.monotonic() - started < 5
+        # The root cause is reported, not the lane that stopped because of it.
+        assert info.value.http_status == 400
+        assert fake.put_attempts["1"] == 1
+        assert fake.methods()[-1] == "AbortMultipartUpload"
+
+    def test_ctrl_c_returns_promptly_and_aborts(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        real_backoff(monkeypatch)
+        part_one_tried = threading.Event()
+
+        def interrupted_wait(futures: Any) -> Any:
+            part_one_tried.wait(5)
+            time.sleep(0.1)
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(uploads_mod, "wait_futures", interrupted_wait)
+
+        def answer(request: httpx.Request, attempt: int) -> httpx.Response:
+            if request.url.params["part"] == "1":
+                part_one_tried.set()
+                return httpx.Response(503)
+            return ok_put(request, attempt)
+
+        fake = FakeHosting(put=answer)
+        started = time.monotonic()
+        with pytest.raises(KeyboardInterrupt):
+            make_client(fake).uploads.put_file(
+                payload(MIN_PART_SIZE + 1),
+                filename="x.mp4",
+                part_size=MIN_PART_SIZE,
+                concurrency=2,
+                max_retries=5,
+                retry_base_delay=30,
+            )
+        assert time.monotonic() - started < 5
+        assert fake.put_attempts["1"] == 1
+        assert "CompleteMultipartUpload" not in fake.methods()
+        assert fake.methods()[-1] == "AbortMultipartUpload"
+
+    def test_abort_waits_for_a_slow_part_in_flight(self) -> None:
+        part_two_failed = threading.Event()
+
+        def answer(request: httpx.Request, attempt: int) -> httpx.Response:
+            if request.url.params["part"] == "2":
+                part_two_failed.set()
+                return httpx.Response(400)
+            # Part 1 is still uploading when part 2 fails, and lands later.
+            part_two_failed.wait(5)
+            time.sleep(0.3)
+            return ok_put(request, attempt)
+
+        fake = FakeHosting(put=answer)
+        with pytest.raises(UploadError, match="part 2 failed to upload"):
+            make_client(fake).uploads.put_file(
+                payload(MIN_PART_SIZE + 1),
+                filename="x.mp4",
+                part_size=MIN_PART_SIZE,
+                concurrency=2,
+            )
+        assert "put 1 -> 200" in fake.log
+        assert fake.log.index("put 1 -> 200") < fake.log.index("AbortMultipartUpload")
+
+
+# ---------------------------------------------------------------------------
+# Argument validation
+# ---------------------------------------------------------------------------
+
+
+class TestArguments:
+    @pytest.mark.parametrize(
+        ("kwargs", "message"),
+        [
+            ({"max_retries": -1}, "max_retries"),
+            ({"concurrency": 0}, "concurrency"),
+            ({"retry_base_delay": -0.1}, "retry_base_delay"),
+            ({"part_timeout": 0}, "part_timeout"),
+            ({"part_size": 0}, "part_size"),
+            ({"size_bytes": -1}, "size_bytes"),
+        ],
+    )
+    def test_out_of_range_numbers_are_refused_up_front(
+        self, kwargs: dict[str, Any], message: str
+    ) -> None:
+        fake = FakeHosting()
+        with pytest.raises(ValueError, match=message):
+            make_client(fake).uploads.put_file(b"abc", filename="x.mp4", **kwargs)
+        assert fake.rpcs == []
+        assert fake.puts == []
+
+    def test_zero_retries_is_allowed(self) -> None:
+        fake = FakeHosting(put=lambda r, a: httpx.Response(500))
+        with pytest.raises(UploadError):
+            make_client(fake).uploads.put_file(b"abc", filename="x.mp4", max_retries=0)
+        assert len(fake.puts) == 1
