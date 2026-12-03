@@ -284,7 +284,8 @@ class Videos:
         characters) and ``app_id``. Returns the ``TranscriptInsights`` entry in
         ``"pending"``; it also appears on ``video.insights``, and
         ``video.insights.ready`` or ``video.insights.failed`` fires when it
-        finishes. Billed EUR 0.02 per video plus EUR 0.005 per minute of source,
+        finishes. Billed EUR 0.05 per video plus EUR 0.005 per minute of source
+        at list price (custom pricing may differ; see the pricing page),
         charged only when the insights become ready.
 
         While an entry for the same video and language is pending, the call

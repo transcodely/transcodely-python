@@ -61,3 +61,12 @@ def test_source_enum_is_lowercase_on_the_wire() -> None:
         assert obj["source"] == wire
         # A job-sourced (or unset) fee stays off the wire.
         assert "fee_eur" not in obj
+
+
+def test_generate_insights_docstring_states_the_current_list_price() -> None:
+    # Issue #99: the per-video insights fee is EUR 0.05 at list price (since 2026-11-15).
+    from transcodely.resources.videos import Videos
+
+    doc = " ".join((Videos.generate_insights.__doc__ or "").split())
+    assert "EUR 0.05 per video" in doc
+    assert "EUR 0.02 per video" not in doc

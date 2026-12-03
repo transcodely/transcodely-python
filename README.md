@@ -144,8 +144,8 @@ client.jobs.create(
 
 # Hosted upload or URL ingest: pass auto_captions=True, auto_insights=True to
 # videos.create_upload / create_multipart_upload / create_from_url instead
-# (auto_insights requires auto_captions; EUR 0.02 per video + EUR 0.005 per
-# source minute on top of captions).
+# (auto_insights requires auto_captions; EUR 0.05 per video + EUR 0.005 per
+# source minute on top of captions, at list price).
 
 # On a hosted video each rendition carries a short-lived signed_url, re-issued on
 # every read, so fetch the video right before downloading.
@@ -172,7 +172,7 @@ print(kit.json_ld, kit.sitemap_entry, kit.html_fragment)
 
 Jobs carry the same data on `job.subtitle_results[i].transcript_renditions` and `job.insights`. The `job.insights.ready` and `job.insights.failed` webhook events tell you when an insights pass finishes.
 
-A hosted video that already has AI captions can get insights without transcribing again (EUR 0.02 per video + EUR 0.005 per source minute, charged only when ready):
+A hosted video that already has AI captions can get insights without transcribing again (EUR 0.05 per video + EUR 0.005 per source minute at list price, charged only when ready):
 
 ```python
 # language= is needed only when the video has several AI caption tracks.
