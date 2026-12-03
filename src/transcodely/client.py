@@ -92,8 +92,28 @@ class Transcodely:
 
     @property
     def last_request_id(self) -> str | None:
-        """Stripe-style: ID of the most recent successful or failed request."""
+        """Stripe-style: the API's id for the most recent request.
+
+        Read from the ``X-Request-Id`` response header (``req_...``) of the
+        last response, successful or not; ``None`` when that request got no
+        response. Treat it as an opaque string: log it and quote it to
+        support, but do not parse it. Errors carry the same id as
+        ``err.request_id``.
+        """
         return self._transport.last_request_id
+
+    @property
+    def last_idempotent_replayed(self) -> bool:
+        """Whether the most recent response was a replay.
+
+        ``True`` when the API answered the last call with the stored response
+        of an earlier call that used the same ``Idempotency-Key``, body and
+        API key (response header ``Idempotent-Replayed: true``), instead of
+        running it again. The SDK reuses one key across its own automatic
+        retries, so this is how you tell that a retried write had already
+        succeeded.
+        """
+        return self._transport.last_idempotent_replayed
 
     @property
     def jobs(self) -> Jobs:

@@ -26,7 +26,12 @@ from google.protobuf import json_format
 from google.protobuf.message import Message
 
 from .._transport.transport import Transport
-from ..errors import TranscodelyError, UploadError
+from ..errors import (
+    IdempotentReplayError,
+    TranscodelyError,
+    UploadAlreadyCreatedError,
+    UploadError,
+)
 from ..v1 import video_pb2
 from .videos import Videos
 
@@ -470,6 +475,10 @@ class Uploads:
                 aborted server-side first, once every part in flight has
                 settled. When one part fails (or on Ctrl-C) the other parts
                 stop taking new work and cut their retry waits short.
+            UploadAlreadyCreatedError: The response to the create call was
+                lost and the SDK's retry found the video already created; its
+                ``video_id`` (and ``upload_id``) name what exists, so you can
+                delete it or keep it. No bytes were sent.
             TranscodelyError: An API call was refused (billing, validation,
                 permissions); see the error classes.
         """
@@ -535,7 +544,10 @@ class Uploads:
         report: Callable[[int, int], None],
     ) -> video_pb2.Video:
         body = src.read_all()
-        created = self._videos.create_upload(**meta)
+        try:
+            created = self._videos.create_upload(**meta)
+        except IdempotentReplayError as exc:
+            raise _already_created(exc, multipart=False) from exc
         video_id = created.video.id if created.HasField("video") else ""
         if not video_id:
             raise UploadError("CreateUpload returned no video")
@@ -560,9 +572,20 @@ class Uploads:
         retry: _RetryPolicy,
         report: Callable[[int, int], None],
     ) -> video_pb2.Video:
-        started = self._videos.create_multipart_upload(
-            **meta, total_parts=total_parts, part_size_bytes=part_size
-        )
+        try:
+            started = self._videos.create_multipart_upload(
+                **meta, total_parts=total_parts, part_size_bytes=part_size
+            )
+        except IdempotentReplayError as exc:
+            err = _already_created(exc, multipart=True)
+            if err.video_id and err.upload_id:
+                # The first attempt opened a multipart upload this call can
+                # never finish (its part URLs are not returned again): free it.
+                try:
+                    self._videos.abort_multipart_upload(id=err.video_id, upload_id=err.upload_id)
+                except TranscodelyError:
+                    pass  # the replay is the failure to report
+            raise err from exc
         video_id = started.video.id if started.HasField("video") else ""
         upload_id = started.upload_id
         if not video_id or not upload_id:
@@ -737,6 +760,30 @@ class Uploads:
                 "no ETag header; the upload cannot be completed without it"
             )
         return etag.replace('"', "")
+
+
+def _already_created(exc: IdempotentReplayError, *, multipart: bool) -> UploadAlreadyCreatedError:
+    """The error for a create call the transport retried after its first
+    attempt had already created the video (see :class:`UploadAlreadyCreatedError`)."""
+    video_id = exc.resource_ids.get("video_id")
+    upload_id = exc.resource_ids.get("upload_id") if multipart else None
+    created = f"video {video_id}" if video_id else "a video"
+    message = (
+        f"the upload was already created by an earlier attempt of this call ({created}) "
+        "whose response was lost; its upload URL is not returned again, so no bytes were "
+        "sent."
+    )
+    if multipart and upload_id:
+        message += " The multipart upload has been aborted."
+    message += " Delete the video or keep it, then call put_file again."
+    return UploadAlreadyCreatedError(
+        message,
+        video_id=video_id,
+        upload_id=upload_id,
+        code="upload_already_created",
+        http_status=exc.http_status,
+        request_id=exc.request_id,
+    )
 
 
 def _validate_numbers(

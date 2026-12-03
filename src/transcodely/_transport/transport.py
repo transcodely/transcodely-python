@@ -30,7 +30,7 @@ from typing_extensions import Self
 from .._codec import json_codec
 from ..errors import RateLimitError, TranscodelyError
 from ..version import API_VERSION, DEFAULT_BASE_URL
-from .error_mapping import connection_error, map_http_error
+from .error_mapping import connection_error, map_http_error, sanitized_cause
 from .headers import client_user_agent_json, new_idempotency_key, user_agent
 
 TReq = TypeVar("TReq", bound=Message)
@@ -143,8 +143,14 @@ class Transport:
         self._client = http_client or httpx.Client(timeout=timeout)
         self._owns_client = http_client is None
         self._logger = logger
-        #: ID of the most recent successful or failed request, Stripe-style.
+        #: The API's id for the most recent request (its ``X-Request-Id``
+        #: response header), Stripe-style; ``None`` when that request got no
+        #: response. An opaque string: log it, do not parse it.
         self.last_request_id: str | None = None
+        #: Whether the most recent response was the API replaying the first
+        #: response to an earlier call with the same Idempotency-Key
+        #: (``Idempotent-Replayed: true``) rather than running the call again.
+        self.last_idempotent_replayed: bool = False
 
     @property
     def http_client(self) -> httpx.Client:
@@ -181,16 +187,12 @@ class Transport:
         def attempt_call(attempt: int) -> TRes:
             headers = self._build_headers(opts, "application/json", idempotency_key)
             started = time.monotonic()
-            try:
-                resp = self._client.post(
-                    url,
-                    content=body,
-                    headers=headers,
-                    timeout=opts.timeout if opts.timeout is not None else self.timeout,
-                )
-            except httpx.HTTPError as exc:
-                raise connection_error(exc) from exc
-            self.last_request_id = resp.headers.get("x-request-id") or self.last_request_id
+            resp = self._post(
+                url,
+                body,
+                headers,
+                opts.timeout if opts.timeout is not None else self.timeout,
+            )
             self._emit(
                 LogEvent(
                     service=service_name,
@@ -225,6 +227,7 @@ class Transport:
         url = f"{self.base_url}/{service_name}/{method_name}"
         headers = self._build_headers(opts, "application/connect+json")
         body = _encode_envelope(0, json_codec.serialize(request))
+        failure: httpx.HTTPError | None = None
         try:
             with self._client.stream(
                 "POST",
@@ -233,7 +236,7 @@ class Transport:
                 headers=headers,
                 timeout=opts.timeout if opts.timeout is not None else None,
             ) as resp:
-                self.last_request_id = resp.headers.get("x-request-id") or self.last_request_id
+                self._record_response(resp)
                 if not (200 <= resp.status_code < 300):
                     text = resp.read()
                     raise map_http_error(
@@ -257,9 +260,41 @@ class Transport:
                         return
                     yield json_codec.deserialize(payload, response_factory())
         except httpx.HTTPError as exc:
-            raise connection_error(exc) from exc
+            failure = exc
+        if failure is not None:
+            # Raised outside the except block so the httpx exception, which
+            # carries the request and its URL, is not chained as __context__.
+            self._record_response(None)
+            raise connection_error(sanitized_cause(failure))
 
     # ---------- helpers ----------
+
+    def _post(
+        self, url: str, body: bytes, headers: dict[str, str], timeout: float | None
+    ) -> httpx.Response:
+        failure: httpx.HTTPError | None = None
+        try:
+            resp = self._client.post(url, content=body, headers=headers, timeout=timeout)
+        except httpx.HTTPError as exc:
+            failure = exc
+        if failure is not None:
+            # Raised outside the except block so the httpx exception, which
+            # carries the request and its URL, is not chained as __context__.
+            self._record_response(None)
+            raise connection_error(sanitized_cause(failure))
+        self._record_response(resp)
+        return resp
+
+    def _record_response(self, resp: httpx.Response | None) -> None:
+        """Remember the request id and replay flag of the latest response
+        (``None`` and ``False`` when the request got no response)."""
+        if resp is None:
+            self.last_request_id = None
+            self.last_idempotent_replayed = False
+            return
+        self.last_request_id = resp.headers.get("x-request-id") or None
+        replayed = resp.headers.get("idempotent-replayed") or ""
+        self.last_idempotent_replayed = replayed.strip().lower() == "true"
 
     def _build_headers(
         self,

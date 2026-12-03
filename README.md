@@ -326,7 +326,10 @@ upload, so that one can take a few seconds longer. Tune the transfer with `part_
 `concurrency=`, `max_retries=`, `retry_base_delay=` and `part_timeout=`.
 
 Failures with the bytes raise `UploadError` (`http_status` is set when the storage endpoint
-answered with an HTTP error); API refusals raise their usual error classes.
+answered with an HTTP error); API refusals raise their usual error classes. If the response to
+the create call is lost and the SDK's retry finds the video already created,
+`UploadAlreadyCreatedError` carries its `video_id` (see [Idempotency](#idempotency)). Error
+messages never contain the presigned upload URLs.
 
 ### Wait until a video is ready
 
@@ -808,6 +811,7 @@ one request, since waiting does not clear them.
 | `PermissionError` | 403 | Authenticated but forbidden |
 | `NotFoundError` | 404 | Resource doesn't exist |
 | `ConflictError` | 409 | Idempotency conflict, slug taken |
+| `IdempotentReplayError` | 409 | A retried write already succeeded; carries `resource_ids` (a `ConflictError`) |
 | `RateLimitError` | 429 | Carries `retry_after_ms` |
 | `InvalidRequestError` | 400 | Carries `errors: list[FieldViolation]` |
 | `PreconditionError` | 400 (`failed_precondition`) | Wrong state (e.g. job not cancelable, `billing_past_due`) |
@@ -845,7 +849,33 @@ Lists that take `offset=` apply it to the first page only; later pages follow th
 
 ## Idempotency
 
-`jobs.create` accepts `idempotency_key`. If you don't pass one, the SDK generates a UUID v4 so retries are safe by default. For cross-process safety, pass your own:
+Every write carries an `Idempotency-Key` header. The SDK generates one per call and reuses
+it across that call's automatic retries, so the API recognises a retry after a lost response
+instead of running the write again (keys are honoured for API-key requests, for 24 hours). To make a retry from another process or after a restart safe as well, pass
+your own key with `CallOptions`:
+
+```python
+from transcodely import CallOptions
+
+client.jobs.cancel("job_a1b2c3d4e5f6", opts=CallOptions(idempotency_key="cancel-asset-12345"))
+```
+
+What the API answers a retry with a key it has already seen:
+
+- **Same key, same body, same API key, first call succeeded:** the first response, unchanged.
+  `client.last_idempotent_replayed` is `True` after such a replay.
+- **Same, but the first response carried a secret or a signed URL** (an upload URL, a
+  playback token, a new API key or webhook secret, ...): the API does not store those, so it
+  answers `IdempotentReplayError` (a `ConflictError`, HTTP 409) whose `resource_ids` names what
+  the first call created, for example `{"video_id": "vid_..."}`. Fetch it by that id instead of
+  creating it again. `uploads.put_file` turns this into `UploadAlreadyCreatedError` with
+  `video_id` (and `upload_id`), so the video is never orphaned.
+- **Same key from another API key of the same app:** `IdempotentReplayError` with empty
+  `resource_ids`.
+- **Same key with a different body or a different method:** `ConflictError`, a client bug.
+
+`jobs.create` also accepts `idempotency_key=` in the request body, which the API uses to
+de-duplicate jobs:
 
 ```python
 client.jobs.create(
@@ -854,8 +884,6 @@ client.jobs.create(
     idempotency_key="create-job-for-asset-12345",
 )
 ```
-
-For all other write methods, the SDK ships an `Idempotency-Key` HTTP header automatically.
 
 ## Streaming watch
 
@@ -963,10 +991,13 @@ client.jobs.cancel(
 
 ```python
 client.jobs.get("job_x")
-print(client.last_request_id)  # "req_*"
+print(client.last_request_id)  # "req_..."
 ```
 
-Errors also carry the request ID via `err.request_id` for log correlation.
+Every API response carries the API's id for the request in its `X-Request-Id` header.
+`client.last_request_id` is the id of the latest response (`None` when the request got no
+response), and errors carry it as `err.request_id`. Treat it as an opaque string: log it and
+quote it to support, but do not parse it.
 
 ## Versioning
 
