@@ -4,6 +4,13 @@ All notable changes to the Transcodely Python SDK will be documented in this fil
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Breaking changes are allowed on minor bumps until 1.0.0.
 
+## [0.3.29](https://github.com/transcodely/transcodely-python/compare/v0.3.28...v0.3.29) (2026-12-04)
+
+
+### Features
+
+* sync api 5.54 (source download, playback series, list filters) ([#102](https://github.com/transcodely/transcodely-python/issues/102)) ([3c3c397](https://github.com/transcodely/transcodely-python/commit/3c3c39767aab46018acd844aa1558e69f5b82aaa))
+
 ## [0.3.28](https://github.com/transcodely/transcodely-python/compare/v0.3.27...v0.3.28) (2026-12-03)
 
 
