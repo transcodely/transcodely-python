@@ -50,6 +50,14 @@ class FreeTrialUnavailableReason(int, metaclass=_enum_type_wrapper.EnumTypeWrapp
     FREE_TRIAL_UNAVAILABLE_REASON_USER_REQUIRED: _ClassVar[FreeTrialUnavailableReason]
     FREE_TRIAL_UNAVAILABLE_REASON_DAILY_LIMIT: _ClassVar[FreeTrialUnavailableReason]
 
+class VideoListOrder(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    VIDEO_LIST_ORDER_UNSPECIFIED: _ClassVar[VideoListOrder]
+    VIDEO_LIST_ORDER_CREATED_AT_DESC: _ClassVar[VideoListOrder]
+    VIDEO_LIST_ORDER_TITLE_ASC: _ClassVar[VideoListOrder]
+    VIDEO_LIST_ORDER_DURATION_DESC: _ClassVar[VideoListOrder]
+    VIDEO_LIST_ORDER_SIZE_DESC: _ClassVar[VideoListOrder]
+
 class GuidePageSetting(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     GUIDE_PAGE_SETTING_UNSPECIFIED: _ClassVar[GuidePageSetting]
@@ -85,6 +93,11 @@ FREE_TRIAL_UNAVAILABLE_REASON_DISABLED: FreeTrialUnavailableReason
 FREE_TRIAL_UNAVAILABLE_REASON_EMAIL_NOT_VERIFIED: FreeTrialUnavailableReason
 FREE_TRIAL_UNAVAILABLE_REASON_USER_REQUIRED: FreeTrialUnavailableReason
 FREE_TRIAL_UNAVAILABLE_REASON_DAILY_LIMIT: FreeTrialUnavailableReason
+VIDEO_LIST_ORDER_UNSPECIFIED: VideoListOrder
+VIDEO_LIST_ORDER_CREATED_AT_DESC: VideoListOrder
+VIDEO_LIST_ORDER_TITLE_ASC: VideoListOrder
+VIDEO_LIST_ORDER_DURATION_DESC: VideoListOrder
+VIDEO_LIST_ORDER_SIZE_DESC: VideoListOrder
 GUIDE_PAGE_SETTING_UNSPECIFIED: GuidePageSetting
 GUIDE_PAGE_SETTING_DEFAULT: GuidePageSetting
 GUIDE_PAGE_SETTING_ON: GuidePageSetting
@@ -191,7 +204,7 @@ class Video(_message.Message):
     def __init__(self, id: _Optional[str] = ..., app_id: _Optional[str] = ..., source: _Optional[str] = ..., status: _Optional[str] = ..., visibility: _Optional[str] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., input_size_bytes: _Optional[int] = ..., input_content_type: _Optional[str] = ..., job_id: _Optional[str] = ..., preset: _Optional[str] = ..., playback_url: _Optional[str] = ..., embed_url: _Optional[str] = ..., embed_code: _Optional[str] = ..., poster_url: _Optional[str] = ..., duration_seconds: _Optional[float] = ..., hover_preview_url: _Optional[str] = ..., hover_preview_mp4_url: _Optional[str] = ..., renditions: _Optional[_Iterable[_Union[VideoRendition, _Mapping]]] = ..., text_tracks: _Optional[_Iterable[_Union[VideoTextTrack, _Mapping]]] = ..., insights: _Optional[_Iterable[_Union[_subtitles_pb2.TranscriptInsights, _Mapping]]] = ..., highlights: _Optional[_Iterable[_Union[VideoHighlight, _Mapping]]] = ..., output_size_bytes: _Optional[int] = ..., encoding_cost: _Optional[float] = ..., captions_cost: _Optional[float] = ..., total_cost: _Optional[float] = ..., cost_breakdown: _Optional[_Iterable[_Union[VideoCostLine, _Mapping]]] = ..., error_message: _Optional[str] = ..., created_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., updated_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., ready_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., source_pinned: bool = ..., source_scheduled_for_deletion_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., source_deleted_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., source_expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., guide_page_enabled: bool = ..., guide_url: _Optional[str] = ..., guide_page: _Optional[_Union[GuidePageSetting, str]] = ..., free_trial: _Optional[_Union[VideoFreeTrial, _Mapping]] = ..., truncation: _Optional[_Union[VideoTruncation, _Mapping]] = ..., object: _Optional[str] = ...) -> None: ...
 
 class VideoRendition(_message.Message):
-    __slots__ = ("id", "resolution", "codec", "bitrate_kbps", "width", "height", "size_bytes")
+    __slots__ = ("id", "resolution", "codec", "bitrate_kbps", "width", "height", "size_bytes", "quality_tier")
     ID_FIELD_NUMBER: _ClassVar[int]
     RESOLUTION_FIELD_NUMBER: _ClassVar[int]
     CODEC_FIELD_NUMBER: _ClassVar[int]
@@ -199,6 +212,7 @@ class VideoRendition(_message.Message):
     WIDTH_FIELD_NUMBER: _ClassVar[int]
     HEIGHT_FIELD_NUMBER: _ClassVar[int]
     SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    QUALITY_TIER_FIELD_NUMBER: _ClassVar[int]
     id: str
     resolution: str
     codec: str
@@ -206,7 +220,8 @@ class VideoRendition(_message.Message):
     width: int
     height: int
     size_bytes: int
-    def __init__(self, id: _Optional[str] = ..., resolution: _Optional[str] = ..., codec: _Optional[str] = ..., bitrate_kbps: _Optional[int] = ..., width: _Optional[int] = ..., height: _Optional[int] = ..., size_bytes: _Optional[int] = ...) -> None: ...
+    quality_tier: str
+    def __init__(self, id: _Optional[str] = ..., resolution: _Optional[str] = ..., codec: _Optional[str] = ..., bitrate_kbps: _Optional[int] = ..., width: _Optional[int] = ..., height: _Optional[int] = ..., size_bytes: _Optional[int] = ..., quality_tier: _Optional[str] = ...) -> None: ...
 
 class VideoTextTrack(_message.Message):
     __slots__ = ("id", "kind", "language", "label", "format", "auto_generated", "in_manifest", "url", "created_at", "transcript_renditions", "translated_from", "updated_at", "cue_style", "is_default", "style_variant", "stale", "status", "uploaded", "failure_message")
@@ -527,16 +542,24 @@ class GetVideoResponse(_message.Message):
     def __init__(self, video: _Optional[_Union[Video, _Mapping]] = ...) -> None: ...
 
 class ListVideosRequest(_message.Message):
-    __slots__ = ("page_size", "page_token", "status", "app_id")
+    __slots__ = ("page_size", "page_token", "status", "app_id", "query", "tags", "visibility", "order_by")
     PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
     PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
     STATUS_FIELD_NUMBER: _ClassVar[int]
     APP_ID_FIELD_NUMBER: _ClassVar[int]
+    QUERY_FIELD_NUMBER: _ClassVar[int]
+    TAGS_FIELD_NUMBER: _ClassVar[int]
+    VISIBILITY_FIELD_NUMBER: _ClassVar[int]
+    ORDER_BY_FIELD_NUMBER: _ClassVar[int]
     page_size: int
     page_token: str
     status: str
     app_id: str
-    def __init__(self, page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., status: _Optional[str] = ..., app_id: _Optional[str] = ...) -> None: ...
+    query: str
+    tags: _containers.RepeatedScalarFieldContainer[str]
+    visibility: str
+    order_by: VideoListOrder
+    def __init__(self, page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., status: _Optional[str] = ..., app_id: _Optional[str] = ..., query: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., visibility: _Optional[str] = ..., order_by: _Optional[_Union[VideoListOrder, str]] = ...) -> None: ...
 
 class ListVideosResponse(_message.Message):
     __slots__ = ("videos", "next_page_token", "total_count")
@@ -757,6 +780,46 @@ class TopVideo(_message.Message):
     watch_seconds: int
     unique_viewers: int
     def __init__(self, video_id: _Optional[str] = ..., title: _Optional[str] = ..., poster_url: _Optional[str] = ..., plays: _Optional[int] = ..., watch_seconds: _Optional[int] = ..., unique_viewers: _Optional[int] = ...) -> None: ...
+
+class GetPlaybackSeriesRequest(_message.Message):
+    __slots__ = ("app_id", "start_date", "end_date")
+    APP_ID_FIELD_NUMBER: _ClassVar[int]
+    START_DATE_FIELD_NUMBER: _ClassVar[int]
+    END_DATE_FIELD_NUMBER: _ClassVar[int]
+    app_id: str
+    start_date: str
+    end_date: str
+    def __init__(self, app_id: _Optional[str] = ..., start_date: _Optional[str] = ..., end_date: _Optional[str] = ...) -> None: ...
+
+class GetPlaybackSeriesResponse(_message.Message):
+    __slots__ = ("daily", "totals", "start_date", "end_date")
+    DAILY_FIELD_NUMBER: _ClassVar[int]
+    TOTALS_FIELD_NUMBER: _ClassVar[int]
+    START_DATE_FIELD_NUMBER: _ClassVar[int]
+    END_DATE_FIELD_NUMBER: _ClassVar[int]
+    daily: _containers.RepeatedCompositeFieldContainer[VideoStatsDay]
+    totals: VideoStatsTotals
+    start_date: str
+    end_date: str
+    def __init__(self, daily: _Optional[_Iterable[_Union[VideoStatsDay, _Mapping]]] = ..., totals: _Optional[_Union[VideoStatsTotals, _Mapping]] = ..., start_date: _Optional[str] = ..., end_date: _Optional[str] = ...) -> None: ...
+
+class GetSourceDownloadUrlRequest(_message.Message):
+    __slots__ = ("video_id",)
+    VIDEO_ID_FIELD_NUMBER: _ClassVar[int]
+    video_id: str
+    def __init__(self, video_id: _Optional[str] = ...) -> None: ...
+
+class GetSourceDownloadUrlResponse(_message.Message):
+    __slots__ = ("download_url", "expires_at", "size_bytes", "content_type")
+    DOWNLOAD_URL_FIELD_NUMBER: _ClassVar[int]
+    EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
+    SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    CONTENT_TYPE_FIELD_NUMBER: _ClassVar[int]
+    download_url: str
+    expires_at: _timestamp_pb2.Timestamp
+    size_bytes: int
+    content_type: str
+    def __init__(self, download_url: _Optional[str] = ..., expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., size_bytes: _Optional[int] = ..., content_type: _Optional[str] = ...) -> None: ...
 
 class GetSeoMarkupRequest(_message.Message):
     __slots__ = ("video_id", "watch_url", "deep_link_param", "language")

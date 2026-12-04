@@ -17,7 +17,12 @@ class ApiKeys:
         self._t = transport
 
     def create(self, **kwargs: Any) -> api_key_pb2.CreateAPIKeyResponse:
-        """Create a new key. The full secret is only present on this response — store it safely."""
+        """Create a new key. The full secret is only present on this response — store it safely.
+
+        Keys are created from the dashboard (a user session): a call
+        authenticated with an API key is refused with
+        :class:`~transcodely.PermissionError`, so a leaked key cannot mint more.
+        """
         req = fill_from_dict(api_key_pb2.CreateAPIKeyRequest(), kwargs)
         return self._t.unary(_SERVICE, "Create", req, api_key_pb2.CreateAPIKeyResponse())
 
@@ -63,6 +68,12 @@ class ApiKeys:
         return Page(fetch, start_cursor=cursor)
 
     def revoke(self, id: str, opts: CallOptions | None = None) -> api_key_pb2.APIKey:
+        """Revoke a key; it stops authenticating immediately.
+
+        A call authenticated with an API key may revoke only that same key
+        (to retire a leaked or rotated key); revoking any other key is refused
+        with :class:`~transcodely.PermissionError`.
+        """
         req = api_key_pb2.RevokeAPIKeyRequest(id=id)
         return self._t.unary(
             _SERVICE, "Revoke", req, api_key_pb2.RevokeAPIKeyResponse(), opts

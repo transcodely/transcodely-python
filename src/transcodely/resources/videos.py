@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import builtins
 import time
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from .._transport.transport import CallOptions, Transport
 from ..errors import VideoFailedError, WaitTimeoutError
@@ -20,7 +20,7 @@ from ..v1 import (
     viewer_progress_pb2,
     viewer_progress_report_pb2,
 )
-from ._helpers import fill_from_dict
+from ._helpers import fill_from_dict, resolve_enum
 
 _SERVICE = "transcodely.v1.VideoService"
 
@@ -28,7 +28,7 @@ _SERVICE = "transcodely.v1.VideoService"
 DEFAULT_WAIT_TIMEOUT = 1800.0
 #: Default seconds between two reads in :meth:`Videos.wait_until_ready`.
 DEFAULT_POLL_INTERVAL = 2.0
-#: Page size :meth:`Videos.list` sends when none is given (the API accepts 1 to 100).
+#: Page size :meth:`Videos.list` sends when none is given (1 to 100; 0 means the API default).
 DEFAULT_PAGE_SIZE = 20
 
 # Statuses a video never leaves for "ready".
@@ -173,32 +173,90 @@ class Videos:
         page_size: int | None = None,
         status: str | None = None,
         app_id: str | None = None,
+        query: str | None = None,
+        tags: Sequence[str] | None = None,
+        visibility: str | None = None,
+        order_by: int | str | None = None,
         cursor: str | None = None,
         opts: CallOptions | None = None,
     ) -> Page[video_pb2.Video]:
-        """Videos, newest first.
+        """Videos, newest first unless ``order_by`` says otherwise.
 
         ``page_size`` is 1 to 100 (default 20). ``status`` keeps videos in one
         status (``"ready"``, ``"processing"``, ...). ``app_id`` is optional for
-        an API-key caller (the key's own app is used). Pass a saved
-        ``next_cursor`` (the response's ``next_page_token``) as ``cursor`` to
-        resume a walk.
+        an API-key caller (the key's own app is used).
+
+        ``query`` (1 to 200 characters) keeps videos whose title, description
+        or any tag contains the text, ignoring case; it is matched literally
+        (``%`` and ``_`` are not wildcards). ``tags`` keeps videos carrying
+        every one of the given tags (at most 20, matched exactly).
+        ``visibility`` is ``"public"``, ``"unlisted"`` or ``"private"``.
+        ``order_by`` accepts the simplified string (``"created_at_desc"``,
+        ``"title_asc"``, ``"duration_desc"``, ``"size_desc"``) or a
+        ``VideoListOrder`` value. Servers older than the release that added
+        these four filters ignore them and return the list unfiltered, newest
+        first.
+
+        Pass a saved ``next_cursor`` (the response's ``next_page_token``) as
+        ``cursor`` to resume a walk; a cursor is valid only with the same
+        filters and ``order_by`` it was issued for.
         """
         size = DEFAULT_PAGE_SIZE if page_size is None else page_size
+        order_value = (
+            None
+            if order_by is None
+            else resolve_enum(order_by, video_pb2.VideoListOrder.DESCRIPTOR)
+        )
+        tag_list = builtins.list(tags or [])
 
         def fetch(page_cursor: str | None) -> PageContents[video_pb2.Video]:
-            # ListVideosRequest.page_size must be 1 to 100: never send 0.
             req = video_pb2.ListVideosRequest(page_size=size)
             if status is not None:
                 req.status = status
             if app_id is not None:
                 req.app_id = app_id
+            if query is not None:
+                req.query = query
+            if tag_list:
+                req.tags.extend(tag_list)
+            if visibility is not None:
+                req.visibility = visibility
+            if order_value is not None:
+                # resolve_enum returns a plain int; the field is typed as the enum.
+                req.order_by = cast("video_pb2.VideoListOrder", order_value)
             if page_cursor:
                 req.page_token = page_cursor
             res = self._t.unary(_SERVICE, "List", req, video_pb2.ListVideosResponse(), opts)
             return PageContents(items=list(res.videos), next_cursor=res.next_page_token or None)
 
         return Page(fetch, start_cursor=cursor)
+
+    def get_source_download_url(
+        self, id: str, opts: CallOptions | None = None
+    ) -> video_pb2.GetSourceDownloadUrlResponse:
+        """A short-lived download link for the video's original source file.
+
+        The file is exactly as it was uploaded or ingested, available while
+        Transcodely still stores it (the app's retention window after the
+        video is ready, or as long as the video is pinned). Returns the whole
+        response: ``.download_url``, ``.expires_at`` (one hour by default; call
+        again for a fresh link), and ``.size_bytes`` / ``.content_type`` when
+        known. The link is a bearer link: do not log or share it. The download
+        is not billed.
+
+        Raises :class:`~transcodely.PreconditionError` when there is no
+        stored source (deleted by retention, never stored by Transcodely, or
+        the upload has not completed) and :class:`~transcodely.NotFoundError`
+        for a video of another app or organization.
+        """
+        req = video_pb2.GetSourceDownloadUrlRequest(video_id=id)
+        return self._t.unary(
+            _SERVICE,
+            "GetSourceDownloadUrl",
+            req,
+            video_pb2.GetSourceDownloadUrlResponse(),
+            opts,
+        )
 
     def update(self, **kwargs: Any) -> video_pb2.Video:
         req = fill_from_dict(video_pb2.UpdateVideoRequest(), kwargs)
@@ -243,6 +301,23 @@ class Videos:
         """
         req = fill_from_dict(video_pb2.GetStatsRequest(), kwargs)
         return self._t.unary(_SERVICE, "GetStats", req, video_pb2.GetStatsResponse())
+
+    def get_playback_series(self, **kwargs: Any) -> video_pb2.GetPlaybackSeriesResponse:
+        """Daily playback totals for an app (or every app of the organization).
+
+        Optional kwargs: ``app_id`` (API-key callers may omit it — their key's
+        app is used), ``start_date`` / ``end_date`` (inclusive, ``YYYY-MM-DD``
+        UTC; default the 30 days ending today, at most 90 days). Returns the
+        full ``GetPlaybackSeriesResponse``: ``.daily`` holds one row per UTC
+        day, oldest first, zero-filled so it charts as is; ``.totals`` the
+        window aggregate; ``.start_date`` / ``.end_date`` the window actually
+        used. Same hourly rollup as :meth:`get_stats`, so recent activity can
+        lag by up to an hour.
+        """
+        req = fill_from_dict(video_pb2.GetPlaybackSeriesRequest(), kwargs)
+        return self._t.unary(
+            _SERVICE, "GetPlaybackSeries", req, video_pb2.GetPlaybackSeriesResponse()
+        )
 
     def list_top_videos(self, **kwargs: Any) -> video_pb2.ListTopVideosResponse:
         """An app's top videos ranked by plays over a date range.

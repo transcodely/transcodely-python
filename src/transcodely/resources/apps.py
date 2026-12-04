@@ -96,7 +96,10 @@ class Apps:
         and an empty list leaves it unchanged. Pass
         ``clear_allowed_embed_domains=True`` (with no ``hosting_config``, so no
         other setting is sent) to empty it, so any site may embed the player
-        again.
+        again. Likewise ``clear_cors_allowed_origins=True`` empties
+        ``cors_allowed_origins``, leaving only the system defaults (the
+        player's own origin) allowed to fetch from the CDN; it is refused
+        together with a non-empty ``hosting_config["cors_allowed_origins"]``.
         """
         req = fill_from_dict(app_pb2.UpdateHostingConfigRequest(), kwargs)
         return self._t.unary(
