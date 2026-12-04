@@ -230,14 +230,16 @@ class AutoProfileDefaults(_message.Message):
     def __init__(self, format: _Optional[str] = ..., codec: _Optional[str] = ..., max_resolution: _Optional[str] = ..., quality_tier: _Optional[str] = ..., encoding_mode: _Optional[str] = ...) -> None: ...
 
 class UpdateHostingConfigRequest(_message.Message):
-    __slots__ = ("id", "hosting_config", "clear_allowed_embed_domains")
+    __slots__ = ("id", "hosting_config", "clear_allowed_embed_domains", "clear_cors_allowed_origins")
     ID_FIELD_NUMBER: _ClassVar[int]
     HOSTING_CONFIG_FIELD_NUMBER: _ClassVar[int]
     CLEAR_ALLOWED_EMBED_DOMAINS_FIELD_NUMBER: _ClassVar[int]
+    CLEAR_CORS_ALLOWED_ORIGINS_FIELD_NUMBER: _ClassVar[int]
     id: str
     hosting_config: HostingConfig
     clear_allowed_embed_domains: bool
-    def __init__(self, id: _Optional[str] = ..., hosting_config: _Optional[_Union[HostingConfig, _Mapping]] = ..., clear_allowed_embed_domains: bool = ...) -> None: ...
+    clear_cors_allowed_origins: bool
+    def __init__(self, id: _Optional[str] = ..., hosting_config: _Optional[_Union[HostingConfig, _Mapping]] = ..., clear_allowed_embed_domains: bool = ..., clear_cors_allowed_origins: bool = ...) -> None: ...
 
 class UpdateHostingConfigResponse(_message.Message):
     __slots__ = ("app",)

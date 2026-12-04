@@ -706,7 +706,7 @@ class GetJobResponse(_message.Message):
     def __init__(self, job: _Optional[_Union[Job, _Mapping]] = ...) -> None: ...
 
 class ListJobsRequest(_message.Message):
-    __slots__ = ("status", "pagination", "app_id", "created_after", "created_before", "statuses", "metadata")
+    __slots__ = ("status", "pagination", "app_id", "created_after", "created_before", "statuses", "metadata", "input_video_id")
     class MetadataEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -721,6 +721,7 @@ class ListJobsRequest(_message.Message):
     CREATED_BEFORE_FIELD_NUMBER: _ClassVar[int]
     STATUSES_FIELD_NUMBER: _ClassVar[int]
     METADATA_FIELD_NUMBER: _ClassVar[int]
+    INPUT_VIDEO_ID_FIELD_NUMBER: _ClassVar[int]
     status: JobStatus
     pagination: _common_pb2.PaginationRequest
     app_id: str
@@ -728,7 +729,8 @@ class ListJobsRequest(_message.Message):
     created_before: _timestamp_pb2.Timestamp
     statuses: _containers.RepeatedScalarFieldContainer[JobStatus]
     metadata: _containers.ScalarMap[str, str]
-    def __init__(self, status: _Optional[_Union[JobStatus, str]] = ..., pagination: _Optional[_Union[_common_pb2.PaginationRequest, _Mapping]] = ..., app_id: _Optional[str] = ..., created_after: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., created_before: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., statuses: _Optional[_Iterable[_Union[JobStatus, str]]] = ..., metadata: _Optional[_Mapping[str, str]] = ...) -> None: ...
+    input_video_id: str
+    def __init__(self, status: _Optional[_Union[JobStatus, str]] = ..., pagination: _Optional[_Union[_common_pb2.PaginationRequest, _Mapping]] = ..., app_id: _Optional[str] = ..., created_after: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., created_before: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., statuses: _Optional[_Iterable[_Union[JobStatus, str]]] = ..., metadata: _Optional[_Mapping[str, str]] = ..., input_video_id: _Optional[str] = ...) -> None: ...
 
 class ListJobsResponse(_message.Message):
     __slots__ = ("jobs", "pagination")

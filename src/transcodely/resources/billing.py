@@ -107,6 +107,12 @@ class Billing:
         because the provider does not always expose card metadata; render such
         a method as "Card on file" rather than treating the missing digits as
         an error.
+
+        ``checkout_available`` says whether :meth:`create_billing_session` can
+        currently start a first-card checkout for an organization without a
+        subscription; when it is false such a call is refused with
+        ``billing_setup_unavailable``. It never affects an organization that
+        already has a subscription.
         """
         req = billing_pb2.GetBillingProfileRequest()
         return self._t.unary(

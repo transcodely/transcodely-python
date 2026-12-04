@@ -95,6 +95,12 @@ between the `seed_crf` probe's bitrate and the `crf_chosen` probe's: same cut,
 same settings, only the CRF differs. Comparing a probe's bitrate against the
 delivered output's `average_bitrate_kbps` compares two different things.
 
+`job.execution` reports timings (queue, probe, encode, upload), chunking and
+retries. The machine fields on it (`instance_id`, `instance_type`,
+`instance_location`, `vcpu_count`, `memory_mb`, the CPU and memory averages and
+peaks, `boot_duration_ms`, `exit_code`, `exit_reason`) are no longer populated
+and read as unset.
+
 ## AI captions
 
 Add auto-generated captions to any output with a `generate` subtitle track. Leave `language` empty (or set `"auto"`) to auto-detect the spoken language, or pass an ISO 639-2 code to force one. A per-job fee is metered by source minute and surfaced on `job.fees`; produced captions appear on `job.subtitle_results` with `auto_generated=True`.
@@ -251,6 +257,16 @@ upload = client.videos.create_upload(filename="talk.mp4", source_pinned=True)
 client.videos.update(id=upload.video.id, source_pinned=True)
 ```
 
+While a source is stored you can download the original file. The link is a
+bearer link valid for one hour by default; do not log it, and ask again for a
+fresh one. A source deleted by retention (or one that never lived in
+Transcodely storage) raises `PreconditionError`.
+
+```python
+src = client.videos.get_source_download_url("vid_a1b2c3d4e5f6g7")
+print(src.download_url, src.expires_at.ToDatetime(), src.size_bytes, src.content_type)
+```
+
 `UsageSummary` reports retained sources as their own pair,
 `retained_source_gb_avg` and `retained_source_cost`. `storage_gb_avg` and
 `storage_cost` cover the deliverables only.
@@ -263,13 +279,18 @@ client = Transcodely(api_key=os.environ["TRANSCODELY_API_KEY"])
 
 API keys are opaque `ak_`-prefixed secrets — pass the full value shown once at creation time.
 
+API keys are created from the dashboard: `api_keys.create` called with an API key raises
+`PermissionError`, so a leaked key cannot mint more. A call made with an API key can revoke
+only that same key (`client.api_keys.revoke(<its own ak_ id>)`), to retire a leaked or
+rotated key; revoking any other key raises `PermissionError`.
+
 ## Resources
 
 ```python
 client.jobs            # create / get / list / cancel / confirm / watch
 client.uploads         # put_file (upload a local file: single PUT or multipart, retries, progress)
 client.videos          # wait_until_ready, upload helpers, multipart, create_from_url, get / list / update / delete / watch, get_stats / list_top_videos / get_seo_markup / generate_insights / generate_highlights / translate_captions
-                       #   + create_playback_token
+                       #   + get_playback_series / get_source_download_url / create_playback_token
                        #   + get_viewer_progress / list_viewer_progress / delete_viewer_data
                        #   + summarize_viewer_progress / create_progress_export / get_progress_export
 client.playback_signing_keys  # create / list / rotate / delete
@@ -375,6 +396,28 @@ No `video.uploaded` event fires for URL ingest (no bytes are uploaded to the
 API) — subscribe to `video.ready` / `video.failed` instead to know when it's
 playable.
 
+### List and search videos
+
+```python
+page = client.videos.list(
+    query="intro",           # title, description or a tag contains it, ignoring case
+    tags=["course-101"],     # carries every one of these tags (exact match)
+    visibility="private",    # "public", "unlisted" or "private"
+    order_by="title_asc",    # "created_at_desc" (default), "title_asc", "duration_desc", "size_desc"
+)
+for video in page.auto_paging_iter():
+    print(video.id, video.title)
+
+# Every job whose input is that hosted video (captions, translations, insights, clips).
+for job in client.jobs.list(input_video_id="vid_a1b2c3d4e5f6g7").auto_paging_iter():
+    print(job.id, job.status)
+```
+
+A saved cursor is valid only with the same filters and `order_by` it was issued for. Servers
+older than the release that added `query`, `tags`, `visibility` and `order_by` ignore them and
+return the list unfiltered, newest first. Each rendition reports the `quality_tier` it was
+encoded and billed at (`"economy"`, `"standard"` or `"premium"`) when that was recorded.
+
 ### Playback analytics
 
 `get_stats` returns a single video's playback stats — plays, watch time, and
@@ -396,6 +439,11 @@ print("range totals:", stats.totals.plays, stats.totals.watch_seconds)
 top = client.videos.list_top_videos(app_id="app_default000", limit=10)
 for video in top.items:
     print(video.video_id, video.title, video.plays, video.watch_seconds)
+
+# Daily totals across the whole app, one row per UTC day (zero-filled), at most 90 days.
+series = client.videos.get_playback_series(start_date="2026-11-01", end_date="2026-11-30")
+for day in series.daily:
+    print(day.date, day.plays, day.unique_viewers)
 ```
 
 ## Protected playback
@@ -475,6 +523,10 @@ client.apps.update_hosting_config(
 # An empty list leaves the setting unchanged; to empty it:
 client.apps.update_hosting_config(id="app_k1l2m3n4o5", clear_allowed_embed_domains=True)
 ```
+
+`cors_allowed_origins` works the same way: a non-empty list replaces it, and
+`clear_cors_allowed_origins=True` empties it so only the player's own origin may fetch
+from the CDN.
 
 ## Viewer progress
 
@@ -741,6 +793,11 @@ redirect_to = setup.checkout.url if setup.HasField("checkout") else setup.sessio
 `create_portal_session()` is deprecated: it returns only the portal session, which is empty when the API
 answered with a checkout.
 
+`retrieve_profile().checkout_available` says whether a first-card checkout can be started right now
+for an organization without a subscription; when it is false, `create_billing_session()` raises
+`billing_setup_unavailable` for such an organization, so hide the button instead of offering one that
+fails.
+
 Check `settlement_available` before offering a "pay now" action: settlement raises
 `PreconditionError` with code `settlement_unavailable` where the rail is switched off, and
 `nothing_outstanding` when there is nothing to pay. Job creates refused for money reasons carry
@@ -845,7 +902,8 @@ unchanged as `cursor=`, with the same filters; never build or parse one. An empt
 cursor (`None`) means the last page. `auto_paging_iter()` does this for you and stops
 with an `APIError` instead of looping if the API ever hands the same cursor out twice.
 Lists that take `offset=` apply it to the first page only; later pages follow the cursor.
-`videos.list()` sends `page_size=20` when you give none.
+`videos.list()` sends `page_size=20` when you give none. On every list, a page size of `0` (or
+none) means the API's default.
 
 ## Idempotency
 

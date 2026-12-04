@@ -118,6 +118,7 @@ class Jobs:
         statuses: Sequence[int | str] | None = None,
         metadata: Mapping[str, str] | None = None,
         app_id: str | None = None,
+        input_video_id: str | None = None,
         created_after: datetime | None = None,
         created_before: datetime | None = None,
         limit: int | None = None,
@@ -134,7 +135,9 @@ class Jobs:
         ``metadata`` keeps jobs carrying every given pair exactly (at most 10
         pairs). ``created_after`` / ``created_before`` are inclusive.
         ``app_id`` is optional for an API-key caller (the key's own app is
-        used).
+        used). ``input_video_id`` (``vid_...``) keeps the jobs whose input is
+        that hosted video (captions, translations, insights, highlight clips
+        and re-encodes); a video of another app matches nothing.
 
         ``limit`` is at most 100 (the API defaults to 20). ``cursor`` starts the
         list at a saved ``next_cursor`` (a bare job id is accepted too);
@@ -164,6 +167,8 @@ class Jobs:
                 req.metadata.update(dict(metadata))
             if app_id is not None:
                 req.app_id = app_id
+            if input_video_id is not None:
+                req.input_video_id = input_video_id
             if created_after is not None:
                 req.created_after.FromDatetime(created_after)
             if created_before is not None:
