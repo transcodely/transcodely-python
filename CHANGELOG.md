@@ -4,6 +4,13 @@ All notable changes to the Transcodely Python SDK will be documented in this fil
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Breaking changes are allowed on minor bumps until 1.0.0.
 
+## [0.3.30](https://github.com/transcodely/transcodely-python/compare/v0.3.29...v0.3.30) (2026-12-08)
+
+
+### Features
+
+* sync api 5.55 (viewer ticket on private videos) ([#104](https://github.com/transcodely/transcodely-python/issues/104)) ([3712f22](https://github.com/transcodely/transcodely-python/commit/3712f22d28fd09f9057647806f782b1278cab4ae))
+
 ## [0.3.29](https://github.com/transcodely/transcodely-python/compare/v0.3.28...v0.3.29) (2026-12-04)
 
 
