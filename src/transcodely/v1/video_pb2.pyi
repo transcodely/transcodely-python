@@ -22,6 +22,13 @@ class VideoStatus(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     VIDEO_STATUS_ERROR: _ClassVar[VideoStatus]
     VIDEO_STATUS_ARCHIVED: _ClassVar[VideoStatus]
     VIDEO_STATUS_DELETED: _ClassVar[VideoStatus]
+    VIDEO_STATUS_UPLOADED: _ClassVar[VideoStatus]
+
+class UploadProcessing(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    UPLOAD_PROCESSING_UNSPECIFIED: _ClassVar[UploadProcessing]
+    UPLOAD_PROCESSING_AUTO: _ClassVar[UploadProcessing]
+    UPLOAD_PROCESSING_NONE: _ClassVar[UploadProcessing]
 
 class VideoVisibility(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -78,6 +85,10 @@ VIDEO_STATUS_READY: VideoStatus
 VIDEO_STATUS_ERROR: VideoStatus
 VIDEO_STATUS_ARCHIVED: VideoStatus
 VIDEO_STATUS_DELETED: VideoStatus
+VIDEO_STATUS_UPLOADED: VideoStatus
+UPLOAD_PROCESSING_UNSPECIFIED: UploadProcessing
+UPLOAD_PROCESSING_AUTO: UploadProcessing
+UPLOAD_PROCESSING_NONE: UploadProcessing
 VIDEO_VISIBILITY_UNSPECIFIED: VideoVisibility
 VIDEO_VISIBILITY_PUBLIC: VideoVisibility
 VIDEO_VISIBILITY_UNLISTED: VideoVisibility
@@ -116,7 +127,7 @@ class VideoCostLine(_message.Message):
     def __init__(self, kind: _Optional[str] = ..., amount: _Optional[float] = ...) -> None: ...
 
 class Video(_message.Message):
-    __slots__ = ("id", "app_id", "source", "status", "visibility", "title", "description", "tags", "input_size_bytes", "input_content_type", "job_id", "preset", "playback_url", "embed_url", "embed_code", "poster_url", "viewer_ticket", "duration_seconds", "hover_preview_url", "hover_preview_mp4_url", "renditions", "text_tracks", "insights", "highlights", "output_size_bytes", "encoding_cost", "captions_cost", "total_cost", "cost_breakdown", "error_message", "created_at", "updated_at", "ready_at", "source_pinned", "source_scheduled_for_deletion_at", "source_deleted_at", "source_expires_at", "guide_page_enabled", "guide_url", "guide_page", "free_trial", "truncation", "object")
+    __slots__ = ("id", "app_id", "source", "status", "visibility", "title", "description", "tags", "input_size_bytes", "input_content_type", "job_id", "preset", "playback_url", "embed_url", "embed_code", "poster_url", "viewer_ticket", "duration_seconds", "hover_preview_url", "hover_preview_mp4_url", "renditions", "text_tracks", "insights", "highlights", "output_size_bytes", "encoding_cost", "captions_cost", "total_cost", "cost_breakdown", "error_message", "created_at", "updated_at", "ready_at", "source_pinned", "source_scheduled_for_deletion_at", "source_deleted_at", "source_expires_at", "guide_page_enabled", "guide_url", "guide_page", "free_trial", "truncation", "object", "expires_at")
     ID_FIELD_NUMBER: _ClassVar[int]
     APP_ID_FIELD_NUMBER: _ClassVar[int]
     SOURCE_FIELD_NUMBER: _ClassVar[int]
@@ -160,6 +171,7 @@ class Video(_message.Message):
     FREE_TRIAL_FIELD_NUMBER: _ClassVar[int]
     TRUNCATION_FIELD_NUMBER: _ClassVar[int]
     OBJECT_FIELD_NUMBER: _ClassVar[int]
+    EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
     id: str
     app_id: str
     source: str
@@ -203,7 +215,8 @@ class Video(_message.Message):
     free_trial: VideoFreeTrial
     truncation: VideoTruncation
     object: str
-    def __init__(self, id: _Optional[str] = ..., app_id: _Optional[str] = ..., source: _Optional[str] = ..., status: _Optional[str] = ..., visibility: _Optional[str] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., input_size_bytes: _Optional[int] = ..., input_content_type: _Optional[str] = ..., job_id: _Optional[str] = ..., preset: _Optional[str] = ..., playback_url: _Optional[str] = ..., embed_url: _Optional[str] = ..., embed_code: _Optional[str] = ..., poster_url: _Optional[str] = ..., viewer_ticket: _Optional[str] = ..., duration_seconds: _Optional[float] = ..., hover_preview_url: _Optional[str] = ..., hover_preview_mp4_url: _Optional[str] = ..., renditions: _Optional[_Iterable[_Union[VideoRendition, _Mapping]]] = ..., text_tracks: _Optional[_Iterable[_Union[VideoTextTrack, _Mapping]]] = ..., insights: _Optional[_Iterable[_Union[_subtitles_pb2.TranscriptInsights, _Mapping]]] = ..., highlights: _Optional[_Iterable[_Union[VideoHighlight, _Mapping]]] = ..., output_size_bytes: _Optional[int] = ..., encoding_cost: _Optional[float] = ..., captions_cost: _Optional[float] = ..., total_cost: _Optional[float] = ..., cost_breakdown: _Optional[_Iterable[_Union[VideoCostLine, _Mapping]]] = ..., error_message: _Optional[str] = ..., created_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., updated_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., ready_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., source_pinned: bool = ..., source_scheduled_for_deletion_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., source_deleted_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., source_expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., guide_page_enabled: bool = ..., guide_url: _Optional[str] = ..., guide_page: _Optional[_Union[GuidePageSetting, str]] = ..., free_trial: _Optional[_Union[VideoFreeTrial, _Mapping]] = ..., truncation: _Optional[_Union[VideoTruncation, _Mapping]] = ..., object: _Optional[str] = ...) -> None: ...
+    expires_at: _timestamp_pb2.Timestamp
+    def __init__(self, id: _Optional[str] = ..., app_id: _Optional[str] = ..., source: _Optional[str] = ..., status: _Optional[str] = ..., visibility: _Optional[str] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., input_size_bytes: _Optional[int] = ..., input_content_type: _Optional[str] = ..., job_id: _Optional[str] = ..., preset: _Optional[str] = ..., playback_url: _Optional[str] = ..., embed_url: _Optional[str] = ..., embed_code: _Optional[str] = ..., poster_url: _Optional[str] = ..., viewer_ticket: _Optional[str] = ..., duration_seconds: _Optional[float] = ..., hover_preview_url: _Optional[str] = ..., hover_preview_mp4_url: _Optional[str] = ..., renditions: _Optional[_Iterable[_Union[VideoRendition, _Mapping]]] = ..., text_tracks: _Optional[_Iterable[_Union[VideoTextTrack, _Mapping]]] = ..., insights: _Optional[_Iterable[_Union[_subtitles_pb2.TranscriptInsights, _Mapping]]] = ..., highlights: _Optional[_Iterable[_Union[VideoHighlight, _Mapping]]] = ..., output_size_bytes: _Optional[int] = ..., encoding_cost: _Optional[float] = ..., captions_cost: _Optional[float] = ..., total_cost: _Optional[float] = ..., cost_breakdown: _Optional[_Iterable[_Union[VideoCostLine, _Mapping]]] = ..., error_message: _Optional[str] = ..., created_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., updated_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., ready_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., source_pinned: bool = ..., source_scheduled_for_deletion_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., source_deleted_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., source_expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., guide_page_enabled: bool = ..., guide_url: _Optional[str] = ..., guide_page: _Optional[_Union[GuidePageSetting, str]] = ..., free_trial: _Optional[_Union[VideoFreeTrial, _Mapping]] = ..., truncation: _Optional[_Union[VideoTruncation, _Mapping]] = ..., object: _Optional[str] = ..., expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class VideoRendition(_message.Message):
     __slots__ = ("id", "resolution", "codec", "bitrate_kbps", "width", "height", "size_bytes", "quality_tier")
@@ -268,7 +281,7 @@ class VideoTextTrack(_message.Message):
     def __init__(self, id: _Optional[str] = ..., kind: _Optional[str] = ..., language: _Optional[str] = ..., label: _Optional[str] = ..., format: _Optional[str] = ..., auto_generated: bool = ..., in_manifest: bool = ..., url: _Optional[str] = ..., created_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., transcript_renditions: _Optional[_Iterable[_Union[_subtitles_pb2.TranscriptRendition, _Mapping]]] = ..., translated_from: _Optional[str] = ..., updated_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., cue_style: _Optional[_Union[_subtitles_pb2.CueStyle, _Mapping]] = ..., is_default: bool = ..., style_variant: _Optional[_Union[_subtitles_pb2.CueStylePreset, str]] = ..., stale: bool = ..., status: _Optional[_Union[_video_text_track_pb2.VideoTextTrackStatus, str]] = ..., uploaded: bool = ..., failure_message: _Optional[str] = ...) -> None: ...
 
 class CreateUploadRequest(_message.Message):
-    __slots__ = ("app_id", "filename", "content_type", "size_bytes", "title", "description", "tags", "visibility", "preset", "hover_previews", "auto_captions", "auto_insights", "highlights", "source_pinned", "auto_translations", "cue_style", "free_trial")
+    __slots__ = ("app_id", "filename", "content_type", "size_bytes", "title", "description", "tags", "visibility", "preset", "hover_previews", "auto_captions", "auto_insights", "highlights", "source_pinned", "auto_translations", "cue_style", "free_trial", "processing", "expires_at")
     APP_ID_FIELD_NUMBER: _ClassVar[int]
     FILENAME_FIELD_NUMBER: _ClassVar[int]
     CONTENT_TYPE_FIELD_NUMBER: _ClassVar[int]
@@ -286,6 +299,8 @@ class CreateUploadRequest(_message.Message):
     AUTO_TRANSLATIONS_FIELD_NUMBER: _ClassVar[int]
     CUE_STYLE_FIELD_NUMBER: _ClassVar[int]
     FREE_TRIAL_FIELD_NUMBER: _ClassVar[int]
+    PROCESSING_FIELD_NUMBER: _ClassVar[int]
+    EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
     app_id: str
     filename: str
     content_type: str
@@ -303,7 +318,9 @@ class CreateUploadRequest(_message.Message):
     auto_translations: _containers.RepeatedScalarFieldContainer[str]
     cue_style: _subtitles_pb2.CueStyle
     free_trial: FreeTrialOptions
-    def __init__(self, app_id: _Optional[str] = ..., filename: _Optional[str] = ..., content_type: _Optional[str] = ..., size_bytes: _Optional[int] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., visibility: _Optional[str] = ..., preset: _Optional[str] = ..., hover_previews: bool = ..., auto_captions: bool = ..., auto_insights: bool = ..., highlights: _Optional[_Union[HighlightsConfig, _Mapping]] = ..., source_pinned: bool = ..., auto_translations: _Optional[_Iterable[str]] = ..., cue_style: _Optional[_Union[_subtitles_pb2.CueStyle, _Mapping]] = ..., free_trial: _Optional[_Union[FreeTrialOptions, _Mapping]] = ...) -> None: ...
+    processing: UploadProcessing
+    expires_at: _timestamp_pb2.Timestamp
+    def __init__(self, app_id: _Optional[str] = ..., filename: _Optional[str] = ..., content_type: _Optional[str] = ..., size_bytes: _Optional[int] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., visibility: _Optional[str] = ..., preset: _Optional[str] = ..., hover_previews: bool = ..., auto_captions: bool = ..., auto_insights: bool = ..., highlights: _Optional[_Union[HighlightsConfig, _Mapping]] = ..., source_pinned: bool = ..., auto_translations: _Optional[_Iterable[str]] = ..., cue_style: _Optional[_Union[_subtitles_pb2.CueStyle, _Mapping]] = ..., free_trial: _Optional[_Union[FreeTrialOptions, _Mapping]] = ..., processing: _Optional[_Union[UploadProcessing, str]] = ..., expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class CreateUploadResponse(_message.Message):
     __slots__ = ("video", "upload_url", "upload_expires_at")
@@ -328,7 +345,7 @@ class CompleteUploadResponse(_message.Message):
     def __init__(self, video: _Optional[_Union[Video, _Mapping]] = ...) -> None: ...
 
 class CreateFromUrlRequest(_message.Message):
-    __slots__ = ("app_id", "url", "title", "description", "tags", "visibility", "preset", "hover_previews", "auto_captions", "auto_insights", "highlights", "source_pinned", "auto_translations", "cue_style", "free_trial")
+    __slots__ = ("app_id", "url", "title", "description", "tags", "visibility", "preset", "hover_previews", "auto_captions", "auto_insights", "highlights", "source_pinned", "auto_translations", "cue_style", "free_trial", "expires_at")
     APP_ID_FIELD_NUMBER: _ClassVar[int]
     URL_FIELD_NUMBER: _ClassVar[int]
     TITLE_FIELD_NUMBER: _ClassVar[int]
@@ -344,6 +361,7 @@ class CreateFromUrlRequest(_message.Message):
     AUTO_TRANSLATIONS_FIELD_NUMBER: _ClassVar[int]
     CUE_STYLE_FIELD_NUMBER: _ClassVar[int]
     FREE_TRIAL_FIELD_NUMBER: _ClassVar[int]
+    EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
     app_id: str
     url: str
     title: str
@@ -359,7 +377,8 @@ class CreateFromUrlRequest(_message.Message):
     auto_translations: _containers.RepeatedScalarFieldContainer[str]
     cue_style: _subtitles_pb2.CueStyle
     free_trial: FreeTrialOptions
-    def __init__(self, app_id: _Optional[str] = ..., url: _Optional[str] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., visibility: _Optional[str] = ..., preset: _Optional[str] = ..., hover_previews: bool = ..., auto_captions: bool = ..., auto_insights: bool = ..., highlights: _Optional[_Union[HighlightsConfig, _Mapping]] = ..., source_pinned: bool = ..., auto_translations: _Optional[_Iterable[str]] = ..., cue_style: _Optional[_Union[_subtitles_pb2.CueStyle, _Mapping]] = ..., free_trial: _Optional[_Union[FreeTrialOptions, _Mapping]] = ...) -> None: ...
+    expires_at: _timestamp_pb2.Timestamp
+    def __init__(self, app_id: _Optional[str] = ..., url: _Optional[str] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., visibility: _Optional[str] = ..., preset: _Optional[str] = ..., hover_previews: bool = ..., auto_captions: bool = ..., auto_insights: bool = ..., highlights: _Optional[_Union[HighlightsConfig, _Mapping]] = ..., source_pinned: bool = ..., auto_translations: _Optional[_Iterable[str]] = ..., cue_style: _Optional[_Union[_subtitles_pb2.CueStyle, _Mapping]] = ..., free_trial: _Optional[_Union[FreeTrialOptions, _Mapping]] = ..., expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class CreateFromUrlResponse(_message.Message):
     __slots__ = ("video",)
@@ -432,7 +451,7 @@ class CompletedPart(_message.Message):
     def __init__(self, part_number: _Optional[int] = ..., etag: _Optional[str] = ...) -> None: ...
 
 class CreateMultipartUploadRequest(_message.Message):
-    __slots__ = ("app_id", "filename", "content_type", "size_bytes", "total_parts", "part_size_bytes", "title", "description", "tags", "visibility", "preset", "hover_previews", "auto_captions", "auto_insights", "highlights", "source_pinned", "auto_translations", "cue_style", "free_trial")
+    __slots__ = ("app_id", "filename", "content_type", "size_bytes", "total_parts", "part_size_bytes", "title", "description", "tags", "visibility", "preset", "hover_previews", "auto_captions", "auto_insights", "highlights", "source_pinned", "auto_translations", "cue_style", "free_trial", "processing", "expires_at")
     APP_ID_FIELD_NUMBER: _ClassVar[int]
     FILENAME_FIELD_NUMBER: _ClassVar[int]
     CONTENT_TYPE_FIELD_NUMBER: _ClassVar[int]
@@ -452,6 +471,8 @@ class CreateMultipartUploadRequest(_message.Message):
     AUTO_TRANSLATIONS_FIELD_NUMBER: _ClassVar[int]
     CUE_STYLE_FIELD_NUMBER: _ClassVar[int]
     FREE_TRIAL_FIELD_NUMBER: _ClassVar[int]
+    PROCESSING_FIELD_NUMBER: _ClassVar[int]
+    EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
     app_id: str
     filename: str
     content_type: str
@@ -471,7 +492,9 @@ class CreateMultipartUploadRequest(_message.Message):
     auto_translations: _containers.RepeatedScalarFieldContainer[str]
     cue_style: _subtitles_pb2.CueStyle
     free_trial: FreeTrialOptions
-    def __init__(self, app_id: _Optional[str] = ..., filename: _Optional[str] = ..., content_type: _Optional[str] = ..., size_bytes: _Optional[int] = ..., total_parts: _Optional[int] = ..., part_size_bytes: _Optional[int] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., visibility: _Optional[str] = ..., preset: _Optional[str] = ..., hover_previews: bool = ..., auto_captions: bool = ..., auto_insights: bool = ..., highlights: _Optional[_Union[HighlightsConfig, _Mapping]] = ..., source_pinned: bool = ..., auto_translations: _Optional[_Iterable[str]] = ..., cue_style: _Optional[_Union[_subtitles_pb2.CueStyle, _Mapping]] = ..., free_trial: _Optional[_Union[FreeTrialOptions, _Mapping]] = ...) -> None: ...
+    processing: UploadProcessing
+    expires_at: _timestamp_pb2.Timestamp
+    def __init__(self, app_id: _Optional[str] = ..., filename: _Optional[str] = ..., content_type: _Optional[str] = ..., size_bytes: _Optional[int] = ..., total_parts: _Optional[int] = ..., part_size_bytes: _Optional[int] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., visibility: _Optional[str] = ..., preset: _Optional[str] = ..., hover_previews: bool = ..., auto_captions: bool = ..., auto_insights: bool = ..., highlights: _Optional[_Union[HighlightsConfig, _Mapping]] = ..., source_pinned: bool = ..., auto_translations: _Optional[_Iterable[str]] = ..., cue_style: _Optional[_Union[_subtitles_pb2.CueStyle, _Mapping]] = ..., free_trial: _Optional[_Union[FreeTrialOptions, _Mapping]] = ..., processing: _Optional[_Union[UploadProcessing, str]] = ..., expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class CreateMultipartUploadResponse(_message.Message):
     __slots__ = ("video", "upload_id", "parts", "urls_expire_at")
@@ -574,7 +597,7 @@ class ListVideosResponse(_message.Message):
     def __init__(self, videos: _Optional[_Iterable[_Union[Video, _Mapping]]] = ..., next_page_token: _Optional[str] = ..., total_count: _Optional[int] = ...) -> None: ...
 
 class UpdateVideoRequest(_message.Message):
-    __slots__ = ("id", "title", "description", "tags", "visibility", "clear_tags", "source_pinned", "guide_page")
+    __slots__ = ("id", "title", "description", "tags", "visibility", "clear_tags", "source_pinned", "guide_page", "expires_at", "clear_expires_at")
     ID_FIELD_NUMBER: _ClassVar[int]
     TITLE_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
@@ -583,6 +606,8 @@ class UpdateVideoRequest(_message.Message):
     CLEAR_TAGS_FIELD_NUMBER: _ClassVar[int]
     SOURCE_PINNED_FIELD_NUMBER: _ClassVar[int]
     GUIDE_PAGE_FIELD_NUMBER: _ClassVar[int]
+    EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
+    CLEAR_EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
     id: str
     title: str
     description: str
@@ -591,7 +616,9 @@ class UpdateVideoRequest(_message.Message):
     clear_tags: bool
     source_pinned: bool
     guide_page: GuidePageSetting
-    def __init__(self, id: _Optional[str] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., visibility: _Optional[str] = ..., clear_tags: bool = ..., source_pinned: bool = ..., guide_page: _Optional[_Union[GuidePageSetting, str]] = ...) -> None: ...
+    expires_at: _timestamp_pb2.Timestamp
+    clear_expires_at: bool
+    def __init__(self, id: _Optional[str] = ..., title: _Optional[str] = ..., description: _Optional[str] = ..., tags: _Optional[_Iterable[str]] = ..., visibility: _Optional[str] = ..., clear_tags: bool = ..., source_pinned: bool = ..., guide_page: _Optional[_Union[GuidePageSetting, str]] = ..., expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., clear_expires_at: bool = ...) -> None: ...
 
 class UpdateVideoResponse(_message.Message):
     __slots__ = ("video",)

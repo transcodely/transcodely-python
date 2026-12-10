@@ -1,4 +1,4 @@
-"""Job resource — create / get / list / cancel / confirm / watch."""
+"""Job resource — create / get / list / cancel / confirm / watch / get_output_download_url."""
 
 from __future__ import annotations
 
@@ -194,6 +194,37 @@ class Jobs:
     def confirm(self, id: str, opts: CallOptions | None = None) -> job_pb2.Job:
         req = job_pb2.ConfirmJobRequest(id=id)
         return self._t.unary(_SERVICE, "Confirm", req, job_pb2.ConfirmJobResponse(), opts).job
+
+    def get_output_download_url(
+        self, job_id: str, output_id: str, opts: CallOptions | None = None
+    ) -> job_pb2.GetOutputDownloadUrlResponse:
+        """A short-lived download link for one completed output file of a job.
+
+        The job must write to Transcodely-managed storage; a browser following
+        the link saves the file (named after the file as it is stored) rather
+        than playing it. Returns the whole response: ``.download_url``,
+        ``.expires_at`` (one hour by default; call again for a fresh link),
+        ``.filename``, ``.content_type``, and ``.size_bytes`` when known. The
+        link is a bearer link: do not log or share it. The download is not
+        billed.
+
+        Only single-file outputs (mp4, webm, mov, mkv) can be downloaded.
+        Raises :class:`~transcodely.PreconditionError` whose ``code`` is
+        ``output_not_single_file`` for an HLS, DASH or adaptive output (play it
+        through ``JobOutput.signed_url``), ``output_not_completed`` while the
+        output has not completed, ``output_not_managed`` when the job writes to
+        your own storage, and ``output_deleted`` when the file is no longer
+        stored; :class:`~transcodely.NotFoundError` for a job of another app or
+        an output that is not one of this job's.
+        """
+        req = job_pb2.GetOutputDownloadUrlRequest(job_id=job_id, output_id=output_id)
+        return self._t.unary(
+            _SERVICE,
+            "GetOutputDownloadUrl",
+            req,
+            job_pb2.GetOutputDownloadUrlResponse(),
+            opts,
+        )
 
     def watch(
         self,

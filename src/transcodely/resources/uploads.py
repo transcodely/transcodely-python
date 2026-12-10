@@ -19,6 +19,7 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
 from dataclasses import dataclass
+from datetime import datetime
 from typing import IO, Any, Union
 
 import httpx
@@ -447,6 +448,8 @@ class Uploads:
         auto_insights: bool | None = None,
         highlights: Mapping[str, Any] | Message | None = None,
         source_pinned: bool | None = None,
+        processing: str | int | None = None,
+        expires_at: datetime | str | None = None,
         part_size: int | None = None,
         concurrency: int = DEFAULT_CONCURRENCY,
         max_retries: int = DEFAULT_MAX_RETRIES,
@@ -458,7 +461,9 @@ class Uploads:
 
         The transcode starts as soon as the upload completes, so the returned
         video is already ``processing``. Wait for it with
-        :meth:`~transcodely.resources.videos.Videos.wait_until_ready`.
+        :meth:`~transcodely.resources.videos.Videos.wait_until_ready`. With
+        ``processing="none"`` nothing is encoded and the video is returned in
+        status ``uploaded``, ready to be a job's ``input_video_id``.
 
         Args:
             source: A filesystem path, a bytes-like object, or a binary file
@@ -477,6 +482,19 @@ class Uploads:
                 the create call unchanged; see ``videos.create_upload``.
                 ``auto_insights`` and ``highlights`` are billed (see the
                 pricing page); a pinned source is billed as hosted storage.
+            processing: ``"auto"`` (the default) encodes the video for playback
+                when the upload completes; ``"none"`` stores the file and
+                encodes nothing. ``"none"`` cannot be combined with ``preset``,
+                ``hover_previews``, ``auto_captions``, ``auto_insights`` or
+                ``highlights``, and needs a ``video/*`` or ``audio/*`` content
+                type (or ``application/octet-stream``). The stored source is
+                deleted after the platform's default source retention
+                (currently at most 7 days) unless ``source_pinned=True``,
+                which is billed as retained storage.
+            expires_at: Delete the whole video at, or within about an hour
+                after, this time (a ``datetime``,
+                naive taken as UTC, or an RFC 3339 string), as
+                ``videos.delete`` would. Between one hour and 3650 days ahead.
             part_size: Bytes per part. Raised to at least 5 MiB, and further if
                 10,000 parts would not cover the file. Default 25 MiB. A file
                 that fits in one part is sent as a single PUT.
@@ -548,6 +566,8 @@ class Uploads:
                     else highlights
                 ),
                 "source_pinned": source_pinned,
+                "processing": processing,
+                "expires_at": expires_at,
             }
             meta.update({k: v for k, v in optional.items() if v is not None})
 
