@@ -487,8 +487,12 @@ class Uploads:
                 encodes nothing. ``"none"`` cannot be combined with ``preset``,
                 ``hover_previews``, ``auto_captions``, ``auto_insights`` or
                 ``highlights``, and needs a ``video/*`` or ``audio/*`` content
-                type (or ``application/octet-stream``).
-            expires_at: Delete the whole video at this time (a ``datetime``,
+                type (or ``application/octet-stream``). The stored source is
+                deleted after the platform's default source retention
+                (currently at most 7 days) unless ``source_pinned=True``,
+                which is billed as retained storage.
+            expires_at: Delete the whole video at, or within about an hour
+                after, this time (a ``datetime``,
                 naive taken as UTC, or an RFC 3339 string), as
                 ``videos.delete`` would. Between one hour and 3650 days ahead.
             part_size: Bytes per part. Raised to at least 5 MiB, and further if
