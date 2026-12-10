@@ -13,6 +13,7 @@ import json
 import threading
 import time
 from collections.abc import Callable
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -257,6 +258,18 @@ class TestSinglePut:
         assert create["highlights"]["enabled"] is True
         assert create["source_pinned"] is False
 
+    def test_processing_and_expiry_pass_through(self) -> None:
+        fake = FakeHosting()
+        make_client(fake).uploads.put_file(
+            b"abc",
+            filename="x.mp4",
+            processing="none",
+            expires_at=datetime(2027, 1, 1, tzinfo=timezone.utc),
+        )
+        create = fake.body("CreateUpload")
+        assert create["processing"] == "none"
+        assert create["expires_at"] == "2027-01-01T00:00:00Z"
+
     def test_seekable_file_object_reads_from_current_position(self) -> None:
         buf = io.BytesIO(b"HEADERpayload")
         buf.seek(6)
@@ -373,6 +386,17 @@ class TestSinglePut:
 
 
 class TestMultipart:
+    def test_processing_and_expiry_reach_the_multipart_create(self, tmp_path: Path) -> None:
+        f = tmp_path / "big.mkv"
+        f.write_bytes(payload(2 * MIN_PART_SIZE + 1))
+        fake = FakeHosting()
+        make_client(fake).uploads.put_file(
+            f, part_size=MIN_PART_SIZE, processing="none", expires_at="2027-01-01T00:00:00Z"
+        )
+        create = fake.body("CreateMultipartUpload")
+        assert create["processing"] == "none"
+        assert create["expires_at"] == "2027-01-01T00:00:00Z"
+
     def test_parts_progress_and_complete(self, tmp_path: Path) -> None:
         size = 2 * MIN_PART_SIZE + 123
         data = payload(size)

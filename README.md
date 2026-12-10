@@ -287,7 +287,7 @@ rotated key; revoking any other key raises `PermissionError`.
 ## Resources
 
 ```python
-client.jobs            # create / get / list / cancel / confirm / watch
+client.jobs            # create / get / list / cancel / confirm / watch / get_output_download_url
 client.uploads         # put_file (upload a local file: single PUT or multipart, retries, progress)
 client.videos          # wait_until_ready, upload helpers, multipart, create_from_url, get / list / update / delete / watch, get_stats / list_top_videos / get_seo_markup / generate_insights / generate_highlights / translate_captions
                        #   + get_playback_series / get_source_download_url / create_playback_token
@@ -368,9 +368,53 @@ except WaitTimeoutError:
 
 It reads the video every 2 seconds (`poll_interval=`). `timeout` is in seconds (default
 1800; `None` waits without limit). `VideoFailedError` is raised when the video is in `error`,
-or `archived` or `deleted`; `err.video` is the last snapshot read. A timeout cancels nothing.
+or `archived`, `deleted` or `uploaded` (an upload made with `processing="none"`, which is
+never encoded); `err.video` is the last snapshot read. A timeout cancels nothing.
 Call it once the upload has completed: a video still `uploading` is waiting for its bytes, so
 waiting on it runs out the whole timeout.
+
+### Upload without processing
+
+An upload is encoded for playback as soon as it completes. Pass `processing="none"` to store
+the file and encode nothing: the video settles in status `uploaded`, is not playable, and is
+used as the input of jobs you create yourself (`input_video_id`). The options that shape the
+automatic encode (`preset`, `auto_captions`, `highlights`, ...) are refused alongside it, and
+the content type must be `video/*`, `audio/*` or `application/octet-stream`.
+
+```python
+video = client.uploads.put_file("talk.mov", processing="none")
+assert video.status == "uploaded"
+# Then: client.jobs.create(input_video_id=video.id, outputs=[...])
+```
+
+### Download an output file
+
+`jobs.get_output_download_url` returns a one-hour link that downloads one completed single-file
+output (mp4, webm, mov, mkv) of a job writing to Transcodely storage. It is a bearer link: do
+not log or share it. A refusal raises `PreconditionError` whose `code` is
+`output_not_completed`, `output_not_single_file` (HLS, DASH and adaptive outputs are many
+files), `output_not_managed` (the job writes to your own storage) or `output_deleted`.
+
+```python
+dl = client.jobs.get_output_download_url(job.id, job.outputs[0].id)
+print(dl.download_url, dl.filename, dl.expires_at.ToDatetime())
+```
+
+### Video expiry
+
+`expires_at` deletes the whole video at that time (source, renditions and every file jobs
+wrote for it in Transcodely storage), exactly as `videos.delete` would, including the
+`video.deleted` webhook. Outputs written to your own storage are never touched. It must be
+between one hour and 3650 days ahead. Pass a `datetime` (naive is taken as UTC) or an RFC 3339
+string to `uploads.put_file`, the upload calls or `videos.create_from_url`, and change or clear
+it with `videos.update`:
+
+```python
+from datetime import datetime, timedelta, timezone
+
+video = client.uploads.put_file("talk.mp4", expires_at=datetime.now(timezone.utc) + timedelta(days=30))
+client.videos.update(id=video.id, clear_expires_at=True)
+```
 
 ### One-call ingest from a URL
 

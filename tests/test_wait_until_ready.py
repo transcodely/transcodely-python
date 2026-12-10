@@ -98,6 +98,13 @@ def test_statuses_that_never_become_ready(clock: Clock, status: str) -> None:
         client(rec).videos.wait_until_ready(VID)
 
 
+def test_uploaded_status_never_becomes_ready(clock: Clock) -> None:
+    rec = Recorder({"Get": [video("uploaded")]})
+    with pytest.raises(VideoFailedError, match="uploaded with processing none") as info:
+        client(rec).videos.wait_until_ready(VID)
+    assert info.value.status == "uploaded"
+
+
 def test_timeout(clock: Clock) -> None:
     rec = Recorder({"Get": [video("uploading")] + [video("processing")] * 10})
     with pytest.raises(WaitTimeoutError) as info:

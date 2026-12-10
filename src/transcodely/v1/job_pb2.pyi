@@ -705,6 +705,28 @@ class GetJobResponse(_message.Message):
     job: Job
     def __init__(self, job: _Optional[_Union[Job, _Mapping]] = ...) -> None: ...
 
+class GetOutputDownloadUrlRequest(_message.Message):
+    __slots__ = ("job_id", "output_id")
+    JOB_ID_FIELD_NUMBER: _ClassVar[int]
+    OUTPUT_ID_FIELD_NUMBER: _ClassVar[int]
+    job_id: str
+    output_id: str
+    def __init__(self, job_id: _Optional[str] = ..., output_id: _Optional[str] = ...) -> None: ...
+
+class GetOutputDownloadUrlResponse(_message.Message):
+    __slots__ = ("download_url", "expires_at", "size_bytes", "content_type", "filename")
+    DOWNLOAD_URL_FIELD_NUMBER: _ClassVar[int]
+    EXPIRES_AT_FIELD_NUMBER: _ClassVar[int]
+    SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    CONTENT_TYPE_FIELD_NUMBER: _ClassVar[int]
+    FILENAME_FIELD_NUMBER: _ClassVar[int]
+    download_url: str
+    expires_at: _timestamp_pb2.Timestamp
+    size_bytes: int
+    content_type: str
+    filename: str
+    def __init__(self, download_url: _Optional[str] = ..., expires_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., size_bytes: _Optional[int] = ..., content_type: _Optional[str] = ..., filename: _Optional[str] = ...) -> None: ...
+
 class ListJobsRequest(_message.Message):
     __slots__ = ("status", "pagination", "app_id", "created_after", "created_before", "statuses", "metadata", "input_video_id")
     class MetadataEntry(_message.Message):

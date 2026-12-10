@@ -31,8 +31,9 @@ DEFAULT_POLL_INTERVAL = 2.0
 #: Page size :meth:`Videos.list` sends when none is given (1 to 100; 0 means the API default).
 DEFAULT_PAGE_SIZE = 20
 
-# Statuses a video never leaves for "ready".
-_NEVER_READY = ("archived", "deleted")
+# Statuses a video never leaves for "ready". "uploaded" is final: an upload
+# made with processing "none" is stored and never encoded.
+_NEVER_READY = ("archived", "deleted", "uploaded")
 
 # Patched by tests so waiting does not really sleep.
 _sleep = time.sleep
@@ -130,7 +131,9 @@ class Videos:
         Raises:
             ValueError: ``poll_interval`` is 0 or less, or ``timeout`` is negative.
             VideoFailedError: The video is in ``error`` (the message carries its
-                ``error_message``), or is ``archived`` or ``deleted``.
+                ``error_message``), or is ``archived``, ``deleted`` or
+                ``uploaded`` (an upload made with ``processing="none"`` is
+                never encoded).
             WaitTimeoutError: ``timeout`` passed while the video was still
                 processing. Nothing is canceled; call again to keep waiting.
             NotFoundError: No such video in this app.
@@ -152,7 +155,9 @@ class Videos:
                 )
             if status in _NEVER_READY:
                 raise VideoFailedError(
-                    f"video {id} is {status} and will not become ready",
+                    f"video {id} was uploaded with processing none and will not become ready"
+                    if status == "uploaded"
+                    else f"video {id} is {status} and will not become ready",
                     video=video,
                     status=status,
                 )

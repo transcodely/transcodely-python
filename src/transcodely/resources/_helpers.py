@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any
 
-from google.protobuf import json_format
+from google.protobuf import json_format, timestamp_pb2
 from google.protobuf.descriptor import EnumDescriptor
 from google.protobuf.message import Message
 
@@ -16,12 +17,20 @@ def fill_from_dict(msg: Message, data: Mapping[str, Any]) -> Message:
     """Populate ``msg`` from a plain dict, accepting simplified-enum strings.
 
     The codec's enum-expand pass lets callers pass ``{"codec": "h264"}`` while
-    the proto stores ``VIDEO_CODEC_H264`` (an int after parse).
+    the proto stores ``VIDEO_CODEC_H264`` (an int after parse). A top-level
+    ``datetime`` (e.g. ``expires_at=``) is sent as an RFC 3339 timestamp; a
+    naive one is taken as UTC.
     """
-    payload = dict(data)
+    payload = {k: _timestamp_json(v) if isinstance(v, datetime) else v for k, v in data.items()}
     transform_enums_in_dict(payload, msg.DESCRIPTOR, mode="expand")
     json_format.ParseDict(payload, msg, ignore_unknown_fields=True)
     return msg
+
+
+def _timestamp_json(value: datetime) -> str:
+    ts = timestamp_pb2.Timestamp()
+    ts.FromDatetime(value)
+    return str(ts.ToJsonString())
 
 
 def resolve_enum(value: int | str, enum_desc: EnumDescriptor) -> int:
