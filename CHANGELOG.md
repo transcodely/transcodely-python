@@ -4,6 +4,20 @@ All notable changes to the Transcodely Python SDK will be documented in this fil
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Breaking changes are allowed on minor bumps until 1.0.0.
 
+## [0.3.32](https://github.com/transcodely/transcodely-python/compare/v0.3.31...v0.3.32) (2026-12-23)
+
+
+### Features
+
+* source fetch progress on jobs ([#112](https://github.com/transcodely/transcodely-python/issues/112)) ([c03ff64](https://github.com/transcodely/transcodely-python/commit/c03ff64309f00ae79ff16f6ea63f5c3893d7ae39))
+
+
+### Documentation
+
+* clarify source fetch progress comments ([#113](https://github.com/transcodely/transcodely-python/issues/113)) ([629b938](https://github.com/transcodely/transcodely-python/commit/629b93832b3d3cb5478e3e6007403af3d2ea6c81))
+* sync proto comments for multipart upload size limit ([#111](https://github.com/transcodely/transcodely-python/issues/111)) ([d3382bf](https://github.com/transcodely/transcodely-python/commit/d3382bfb812d19731778f1adaf1dad2ebbcefa8c))
+* sync proto comments for output download url and webhook api_version ([#109](https://github.com/transcodely/transcodely-python/issues/109)) ([682f304](https://github.com/transcodely/transcodely-python/commit/682f3042f22d418f40ca1b3e0da9b4964492aef2))
+
 ## [0.3.31](https://github.com/transcodely/transcodely-python/compare/v0.3.30...v0.3.31) (2026-12-10)
 
 
