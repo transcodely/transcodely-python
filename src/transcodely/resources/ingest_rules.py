@@ -22,7 +22,7 @@ from typing import Any, cast
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import ingest_rule_pb2
-from ._helpers import assign_pagination, fill_from_dict, resolve_enum
+from ._helpers import assign_pagination, fill_from_dict, kwargs_options, resolve_enum
 
 _SERVICE = "transcodely.v1.IngestRuleService"
 
@@ -31,7 +31,9 @@ class IngestRules:
     def __init__(self, transport: Transport) -> None:
         self._t = transport
 
-    def create(self, **kwargs: Any) -> ingest_rule_pb2.CreateIngestRuleResponse:
+    def create(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> ingest_rule_pb2.CreateIngestRuleResponse:
         """Create a rule on a readable origin.
 
         The whole response is returned because ``secret`` rides on it: the
@@ -39,7 +41,13 @@ class IngestRules:
         wherever the event sender will read it from.
         """
         req = fill_from_dict(ingest_rule_pb2.CreateIngestRuleRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Create", req, ingest_rule_pb2.CreateIngestRuleResponse())
+        return self._t.unary(
+            _SERVICE,
+            "Create",
+            req,
+            ingest_rule_pb2.CreateIngestRuleResponse(),
+            kwargs_options(opts),
+        )
 
     def get(self, id: str, opts: CallOptions | None = None) -> ingest_rule_pb2.IngestRule:
         """Fetch a rule by ID (``ing_*``).
@@ -82,7 +90,9 @@ class IngestRules:
 
         return Page(fetch, start_cursor=cursor)
 
-    def update(self, **kwargs: Any) -> ingest_rule_pb2.UpdateIngestRuleResponse:
+    def update(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> ingest_rule_pb2.UpdateIngestRuleResponse:
         """Update name, enabled state, filters or action, optionally rotating the secret.
 
         The update MERGES: it applies only what it carries, down to the
@@ -106,7 +116,13 @@ class IngestRules:
         while off in ``events_skipped_while_disabled``.
         """
         req = fill_from_dict(ingest_rule_pb2.UpdateIngestRuleRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Update", req, ingest_rule_pb2.UpdateIngestRuleResponse())
+        return self._t.unary(
+            _SERVICE,
+            "Update",
+            req,
+            ingest_rule_pb2.UpdateIngestRuleResponse(),
+            kwargs_options(opts),
+        )
 
     def delete(self, id: str, opts: CallOptions | None = None) -> ingest_rule_pb2.IngestRule:
         """Delete a rule; its endpoint stops accepting events immediately.
@@ -159,7 +175,9 @@ class IngestRules:
 
         return Page(fetch, start_cursor=cursor)
 
-    def test(self, **kwargs: Any) -> ingest_rule_pb2.TestIngestRuleResponse:
+    def test(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> ingest_rule_pb2.TestIngestRuleResponse:
         """Dry-run an object key against a rule. Nothing is stored, no job is created.
 
         Reports whether the filters match and, when they do, the exact job
@@ -168,7 +186,9 @@ class IngestRules:
         key is derived from it.
         """
         req = fill_from_dict(ingest_rule_pb2.TestIngestRuleRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Test", req, ingest_rule_pb2.TestIngestRuleResponse())
+        return self._t.unary(
+            _SERVICE, "Test", req, ingest_rule_pb2.TestIngestRuleResponse(), kwargs_options(opts)
+        )
 
     def replay_event(
         self, event_id: str, opts: CallOptions | None = None

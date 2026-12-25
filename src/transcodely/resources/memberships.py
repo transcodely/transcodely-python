@@ -7,7 +7,13 @@ from typing import Any, cast
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import membership_pb2
-from ._helpers import assign_pagination, fill_from_dict, first_page_offset, resolve_enum
+from ._helpers import (
+    assign_pagination,
+    fill_from_dict,
+    first_page_offset,
+    kwargs_options,
+    resolve_enum,
+)
 
 _SERVICE = "transcodely.v1.MembershipService"
 
@@ -64,13 +70,16 @@ class Memberships:
             _SERVICE, "Get", req, membership_pb2.GetMembershipResponse(), opts
         ).membership
 
-    def update_role(self, **kwargs: Any) -> membership_pb2.Membership:
+    def update_role(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> membership_pb2.Membership:
         req = fill_from_dict(membership_pb2.UpdateMembershipRoleRequest(), kwargs)
         return self._t.unary(
             _SERVICE,
             "UpdateRole",
             req,
             membership_pb2.UpdateMembershipRoleResponse(),
+            kwargs_options(opts),
         ).membership
 
     def remove(self, id: str, opts: CallOptions | None = None) -> None:

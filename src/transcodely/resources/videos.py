@@ -20,7 +20,7 @@ from ..v1 import (
     viewer_progress_pb2,
     viewer_progress_report_pb2,
 )
-from ._helpers import fill_from_dict, resolve_enum
+from ._helpers import fill_from_dict, kwargs_options, resolve_enum
 
 _SERVICE = "transcodely.v1.VideoService"
 
@@ -44,15 +44,27 @@ class Videos:
     def __init__(self, transport: Transport) -> None:
         self._t = transport
 
-    def create_upload(self, **kwargs: Any) -> video_pb2.CreateUploadResponse:
+    def create_upload(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.CreateUploadResponse:
         req = fill_from_dict(video_pb2.CreateUploadRequest(), kwargs)
-        return self._t.unary(_SERVICE, "CreateUpload", req, video_pb2.CreateUploadResponse())
+        return self._t.unary(
+            _SERVICE, "CreateUpload", req, video_pb2.CreateUploadResponse(), kwargs_options(opts)
+        )
 
-    def complete_upload(self, **kwargs: Any) -> video_pb2.CompleteUploadResponse:
+    def complete_upload(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.CompleteUploadResponse:
         req = fill_from_dict(video_pb2.CompleteUploadRequest(), kwargs)
-        return self._t.unary(_SERVICE, "CompleteUpload", req, video_pb2.CompleteUploadResponse())
+        return self._t.unary(
+            _SERVICE,
+            "CompleteUpload",
+            req,
+            video_pb2.CompleteUploadResponse(),
+            kwargs_options(opts),
+        )
 
-    def create_from_url(self, **kwargs: Any) -> video_pb2.Video:
+    def create_from_url(self, *, opts: CallOptions | None = None, **kwargs: Any) -> video_pb2.Video:
         """One-call video ingest from a publicly-reachable http(s) URL.
 
         No upload step: the API records the video in "processing" and hands
@@ -63,40 +75,55 @@ class Videos:
         """
         req = fill_from_dict(video_pb2.CreateFromUrlRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "CreateFromUrl", req, video_pb2.CreateFromUrlResponse()
+            _SERVICE, "CreateFromUrl", req, video_pb2.CreateFromUrlResponse(), kwargs_options(opts)
         ).video
 
-    def create_multipart_upload(self, **kwargs: Any) -> video_pb2.CreateMultipartUploadResponse:
+    def create_multipart_upload(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.CreateMultipartUploadResponse:
         req = fill_from_dict(video_pb2.CreateMultipartUploadRequest(), kwargs)
         return self._t.unary(
             _SERVICE,
             "CreateMultipartUpload",
             req,
             video_pb2.CreateMultipartUploadResponse(),
+            kwargs_options(opts),
         )
 
-    def get_upload_part_urls(self, **kwargs: Any) -> video_pb2.GetUploadPartUrlsResponse:
+    def get_upload_part_urls(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.GetUploadPartUrlsResponse:
         req = fill_from_dict(video_pb2.GetUploadPartUrlsRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "GetUploadPartUrls", req, video_pb2.GetUploadPartUrlsResponse()
+            _SERVICE,
+            "GetUploadPartUrls",
+            req,
+            video_pb2.GetUploadPartUrlsResponse(),
+            kwargs_options(opts),
         )
 
-    def complete_multipart_upload(self, **kwargs: Any) -> video_pb2.CompleteMultipartUploadResponse:
+    def complete_multipart_upload(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.CompleteMultipartUploadResponse:
         req = fill_from_dict(video_pb2.CompleteMultipartUploadRequest(), kwargs)
         return self._t.unary(
             _SERVICE,
             "CompleteMultipartUpload",
             req,
             video_pb2.CompleteMultipartUploadResponse(),
+            kwargs_options(opts),
         )
 
-    def abort_multipart_upload(self, **kwargs: Any) -> video_pb2.AbortMultipartUploadResponse:
+    def abort_multipart_upload(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.AbortMultipartUploadResponse:
         req = fill_from_dict(video_pb2.AbortMultipartUploadRequest(), kwargs)
         return self._t.unary(
             _SERVICE,
             "AbortMultipartUpload",
             req,
             video_pb2.AbortMultipartUploadResponse(),
+            kwargs_options(opts),
         )
 
     def get(self, id: str, opts: CallOptions | None = None) -> video_pb2.Video:
@@ -263,9 +290,11 @@ class Videos:
             opts,
         )
 
-    def update(self, **kwargs: Any) -> video_pb2.Video:
+    def update(self, *, opts: CallOptions | None = None, **kwargs: Any) -> video_pb2.Video:
         req = fill_from_dict(video_pb2.UpdateVideoRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Update", req, video_pb2.UpdateVideoResponse()).video
+        return self._t.unary(
+            _SERVICE, "Update", req, video_pb2.UpdateVideoResponse(), kwargs_options(opts)
+        ).video
 
     def delete(self, id: str, opts: CallOptions | None = None) -> None:
         req = video_pb2.DeleteVideoRequest(id=id)
@@ -290,11 +319,17 @@ class Videos:
             max_reconnects=max_reconnects,
         )
 
-    def get_usage(self, **kwargs: Any) -> video_pb2.GetUsageResponse:
+    def get_usage(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.GetUsageResponse:
         req = fill_from_dict(video_pb2.GetUsageRequest(), kwargs)
-        return self._t.unary(_SERVICE, "GetUsage", req, video_pb2.GetUsageResponse())
+        return self._t.unary(
+            _SERVICE, "GetUsage", req, video_pb2.GetUsageResponse(), kwargs_options(opts)
+        )
 
-    def get_stats(self, **kwargs: Any) -> video_pb2.GetStatsResponse:
+    def get_stats(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.GetStatsResponse:
         """Playback analytics for a single video: plays, watch time, and unique
         viewers per UTC day, plus range totals.
 
@@ -305,9 +340,13 @@ class Videos:
         hourly, so recent activity can lag by up to an hour.
         """
         req = fill_from_dict(video_pb2.GetStatsRequest(), kwargs)
-        return self._t.unary(_SERVICE, "GetStats", req, video_pb2.GetStatsResponse())
+        return self._t.unary(
+            _SERVICE, "GetStats", req, video_pb2.GetStatsResponse(), kwargs_options(opts)
+        )
 
-    def get_playback_series(self, **kwargs: Any) -> video_pb2.GetPlaybackSeriesResponse:
+    def get_playback_series(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.GetPlaybackSeriesResponse:
         """Daily playback totals for an app (or every app of the organization).
 
         Optional kwargs: ``app_id`` (API-key callers may omit it — their key's
@@ -321,10 +360,16 @@ class Videos:
         """
         req = fill_from_dict(video_pb2.GetPlaybackSeriesRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "GetPlaybackSeries", req, video_pb2.GetPlaybackSeriesResponse()
+            _SERVICE,
+            "GetPlaybackSeries",
+            req,
+            video_pb2.GetPlaybackSeriesResponse(),
+            kwargs_options(opts),
         )
 
-    def list_top_videos(self, **kwargs: Any) -> video_pb2.ListTopVideosResponse:
+    def list_top_videos(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.ListTopVideosResponse:
         """An app's top videos ranked by plays over a date range.
 
         Optional kwargs: ``app_id`` (API-key callers may omit it — their key's
@@ -334,9 +379,13 @@ class Videos:
         ``TopVideo`` rows (by plays, then watch time, descending).
         """
         req = fill_from_dict(video_pb2.ListTopVideosRequest(), kwargs)
-        return self._t.unary(_SERVICE, "ListTopVideos", req, video_pb2.ListTopVideosResponse())
+        return self._t.unary(
+            _SERVICE, "ListTopVideos", req, video_pb2.ListTopVideosResponse(), kwargs_options(opts)
+        )
 
-    def get_seo_markup(self, **kwargs: Any) -> video_pb2.GetSeoMarkupResponse:
+    def get_seo_markup(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.GetSeoMarkupResponse:
         """Ready-to-paste SEO markup for a hosted video, built for YOUR watch page.
 
         Pass ``video_id`` and ``watch_url`` (required; the absolute ``https://``
@@ -351,9 +400,13 @@ class Videos:
         paste it as-is.
         """
         req = fill_from_dict(video_pb2.GetSeoMarkupRequest(), kwargs)
-        return self._t.unary(_SERVICE, "GetSeoMarkup", req, video_pb2.GetSeoMarkupResponse())
+        return self._t.unary(
+            _SERVICE, "GetSeoMarkup", req, video_pb2.GetSeoMarkupResponse(), kwargs_options(opts)
+        )
 
-    def generate_insights(self, **kwargs: Any) -> subtitles_pb2.TranscriptInsights:
+    def generate_insights(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> subtitles_pb2.TranscriptInsights:
         """Generate AI insights from a hosted video's existing AI captions.
 
         Runs the insights pass (title suggestions, summary, key points,
@@ -374,10 +427,16 @@ class Videos:
         """
         req = fill_from_dict(video_pb2.GenerateInsightsRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "GenerateInsights", req, video_pb2.GenerateInsightsResponse()
+            _SERVICE,
+            "GenerateInsights",
+            req,
+            video_pb2.GenerateInsightsResponse(),
+            kwargs_options(opts),
         ).insights
 
-    def generate_highlights(self, **kwargs: Any) -> builtins.list[video_pb2.VideoHighlight]:
+    def generate_highlights(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> builtins.list[video_pb2.VideoHighlight]:
         """Cut highlight clips from a hosted video around its insights' quotes.
 
         Pass ``id`` (the ``vid_...`` video, required), plus optional
@@ -400,11 +459,17 @@ class Videos:
         req = fill_from_dict(video_pb2.GenerateHighlightsRequest(), kwargs)
         return list(
             self._t.unary(
-                _SERVICE, "GenerateHighlights", req, video_pb2.GenerateHighlightsResponse()
+                _SERVICE,
+                "GenerateHighlights",
+                req,
+                video_pb2.GenerateHighlightsResponse(),
+                kwargs_options(opts),
             ).highlights
         )
 
-    def translate_captions(self, **kwargs: Any) -> video_pb2.TranslateCaptionsResponse:
+    def translate_captions(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.TranslateCaptionsResponse:
         """Translate a hosted video's existing AI captions into other languages.
 
         Pass ``id`` (the ``vid_...`` video, required) and ``target_languages``
@@ -428,10 +493,16 @@ class Videos:
         """
         req = fill_from_dict(video_pb2.TranslateCaptionsRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "TranslateCaptions", req, video_pb2.TranslateCaptionsResponse()
+            _SERVICE,
+            "TranslateCaptions",
+            req,
+            video_pb2.TranslateCaptionsResponse(),
+            kwargs_options(opts),
         )
 
-    def restyle_captions(self, **kwargs: Any) -> video_pb2.RestyleCaptionsResponse:
+    def restyle_captions(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.RestyleCaptionsResponse:
         """Re-cut a hosted video's existing AI captions into a new cue style.
 
         Pass ``id`` (the ``vid_...`` video, required), plus optional
@@ -458,9 +529,17 @@ class Videos:
         running.
         """
         req = fill_from_dict(video_pb2.RestyleCaptionsRequest(), kwargs)
-        return self._t.unary(_SERVICE, "RestyleCaptions", req, video_pb2.RestyleCaptionsResponse())
+        return self._t.unary(
+            _SERVICE,
+            "RestyleCaptions",
+            req,
+            video_pb2.RestyleCaptionsResponse(),
+            kwargs_options(opts),
+        )
 
-    def set_default_caption_style(self, **kwargs: Any) -> video_pb2.Video:
+    def set_default_caption_style(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.Video:
         """Make another of a language's caption styles its default.
 
         Pass ``id`` (the ``vid_...`` video), ``language`` (ISO 639-2) and
@@ -483,10 +562,16 @@ class Videos:
         """
         req = fill_from_dict(video_pb2.SetDefaultCaptionStyleRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "SetDefaultCaptionStyle", req, video_pb2.SetDefaultCaptionStyleResponse()
+            _SERVICE,
+            "SetDefaultCaptionStyle",
+            req,
+            video_pb2.SetDefaultCaptionStyleResponse(),
+            kwargs_options(opts),
         ).video
 
-    def delete_caption_style(self, **kwargs: Any) -> video_pb2.Video:
+    def delete_caption_style(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.Video:
         """Remove one style of a language's AI captions.
 
         Pass ``id`` (the ``vid_...`` video), ``language`` (ISO 639-2) and
@@ -506,10 +591,16 @@ class Videos:
         """
         req = fill_from_dict(video_pb2.DeleteCaptionStyleRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "DeleteCaptionStyle", req, video_pb2.DeleteCaptionStyleResponse()
+            _SERVICE,
+            "DeleteCaptionStyle",
+            req,
+            video_pb2.DeleteCaptionStyleResponse(),
+            kwargs_options(opts),
         ).video
 
-    def create_text_track(self, **kwargs: Any) -> video_pb2.CreateTextTrackResponse:
+    def create_text_track(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.CreateTextTrackResponse:
         """Attach a caption file you already have (SubRip or WebVTT) to a hosted video.
 
         Pass ``video_id`` (the ``vid_...`` video), ``language`` (e.g. ``"en"``
@@ -537,9 +628,17 @@ class Videos:
         seconds.
         """
         req = fill_from_dict(video_text_track_pb2.CreateTextTrackRequest(), kwargs)
-        return self._t.unary(_SERVICE, "CreateTextTrack", req, video_pb2.CreateTextTrackResponse())
+        return self._t.unary(
+            _SERVICE,
+            "CreateTextTrack",
+            req,
+            video_pb2.CreateTextTrackResponse(),
+            kwargs_options(opts),
+        )
 
-    def complete_text_track_upload(self, **kwargs: Any) -> video_pb2.VideoTextTrack:
+    def complete_text_track_upload(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.VideoTextTrack:
         """Finish a track created with ``source.upload`` once its file has been PUT.
 
         Pass ``video_id`` and ``text_track_id`` (the ``trk_...`` track), plus
@@ -558,9 +657,12 @@ class Videos:
             "CompleteTextTrackUpload",
             req,
             video_pb2.CompleteTextTrackUploadResponse(),
+            kwargs_options(opts),
         ).text_track
 
-    def delete_text_track(self, **kwargs: Any) -> video_pb2.Video:
+    def delete_text_track(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.Video:
         """Remove a track attached with :meth:`create_text_track`.
 
         Pass ``video_id`` and ``text_track_id``, plus optional ``app_id``.
@@ -578,12 +680,18 @@ class Videos:
         """
         req = fill_from_dict(video_text_track_pb2.DeleteTextTrackRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "DeleteTextTrack", req, video_pb2.DeleteTextTrackResponse()
+            _SERVICE,
+            "DeleteTextTrack",
+            req,
+            video_pb2.DeleteTextTrackResponse(),
+            kwargs_options(opts),
         ).video
 
     # ---- Protected playback -------------------------------------------------
 
-    def create_playback_token(self, **kwargs: Any) -> playback_pb2.CreatePlaybackTokenResponse:
+    def create_playback_token(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> playback_pb2.CreatePlaybackTokenResponse:
         """Mint a playback token that lets one viewer watch this video in the hosted player.
 
         Works for every visibility, private included. Call it from your server,
@@ -610,12 +718,18 @@ class Videos:
         """
         req = fill_from_dict(playback_pb2.CreatePlaybackTokenRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "CreatePlaybackToken", req, playback_pb2.CreatePlaybackTokenResponse()
+            _SERVICE,
+            "CreatePlaybackToken",
+            req,
+            playback_pb2.CreatePlaybackTokenResponse(),
+            kwargs_options(opts),
         )
 
     # ---- Viewer progress ----------------------------------------------------
 
-    def get_viewer_progress(self, **kwargs: Any) -> viewer_progress_pb2.ViewerProgress:
+    def get_viewer_progress(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> viewer_progress_pb2.ViewerProgress:
         """One viewer's progress through one video in the hosted player.
 
         Pass ``video_id`` and ``viewer_id`` (the ``sub`` of the playback tokens
@@ -630,7 +744,11 @@ class Videos:
         """
         req = fill_from_dict(viewer_progress_pb2.GetViewerProgressRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "GetViewerProgress", req, viewer_progress_pb2.GetViewerProgressResponse()
+            _SERVICE,
+            "GetViewerProgress",
+            req,
+            viewer_progress_pb2.GetViewerProgressResponse(),
+            kwargs_options(opts),
         ).progress
 
     def list_viewer_progress(
@@ -687,7 +805,9 @@ class Videos:
 
         return Page(fetch, start_cursor=cursor)
 
-    def delete_viewer_data(self, **kwargs: Any) -> viewer_progress_pb2.DeleteViewerDataResponse:
+    def delete_viewer_data(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> viewer_progress_pb2.DeleteViewerDataResponse:
         """Delete every progress record of one viewer in the app, for an erasure request.
 
         Pass ``viewer_id``, plus optional ``app_id``. Returns the whole response;
@@ -700,11 +820,15 @@ class Videos:
         """
         req = fill_from_dict(viewer_progress_pb2.DeleteViewerDataRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "DeleteViewerData", req, viewer_progress_pb2.DeleteViewerDataResponse()
+            _SERVICE,
+            "DeleteViewerData",
+            req,
+            viewer_progress_pb2.DeleteViewerDataResponse(),
+            kwargs_options(opts),
         )
 
     def summarize_viewer_progress(
-        self, **kwargs: Any
+        self, *, opts: CallOptions | None = None, **kwargs: Any
     ) -> viewer_progress_report_pb2.ViewerProgressSummary:
         """A progress roll-up across a set of videos (a course).
 
@@ -721,9 +845,12 @@ class Videos:
             "SummarizeViewerProgress",
             req,
             viewer_progress_report_pb2.SummarizeViewerProgressResponse(),
+            kwargs_options(opts),
         ).summary
 
-    def create_progress_export(self, **kwargs: Any) -> viewer_progress_report_pb2.ProgressExport:
+    def create_progress_export(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> viewer_progress_report_pb2.ProgressExport:
         """Start a CSV export of progress records, built in the background.
 
         Pass exactly one of ``video_id`` or ``tag``, plus optional
@@ -740,6 +867,7 @@ class Videos:
             "CreateProgressExport",
             req,
             viewer_progress_report_pb2.CreateProgressExportResponse(),
+            kwargs_options(opts),
         ).export
 
     def get_progress_export(
@@ -760,7 +888,7 @@ class Videos:
             opts,
         ).export
 
-    def get_free_trial(self) -> video_pb2.FreeTrial:
+    def get_free_trial(self, opts: CallOptions | None = None) -> video_pb2.FreeTrial:
         """The caller's organization's free captions trial.
 
         One video with AI captions and AI insights at no charge. ``status`` is
@@ -772,5 +900,5 @@ class Videos:
         """
         req = video_pb2.GetFreeTrialRequest()
         return self._t.unary(
-            _SERVICE, "GetFreeTrial", req, video_pb2.GetFreeTrialResponse()
+            _SERVICE, "GetFreeTrial", req, video_pb2.GetFreeTrialResponse(), opts
         ).free_trial

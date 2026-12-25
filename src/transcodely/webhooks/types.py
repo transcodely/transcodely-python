@@ -16,7 +16,7 @@ from typing import Any, Literal
 
 from google.protobuf.message import Message
 
-from ..resources._helpers import fill_from_dict
+from ..resources._helpers import decode_dict
 from ..v1 import app_pb2, import_pb2, job_pb2, subtitles_pb2, video_pb2, viewer_progress_pb2
 
 #: The 27 canonical event types the webhook system can emit, mirroring the API's
@@ -120,11 +120,11 @@ Decoder = Callable[[Mapping[str, Any]], Message]
 #: path; ``data`` arrives as a JSON string on the proto ``Event``). ``output.``
 #: is listed first to make the intent explicit; the prefixes are disjoint.
 RESOURCE_DECODERS: list[tuple[str, Decoder]] = [
-    ("output.", lambda d: fill_from_dict(job_pb2.JobOutput(), d)),
-    ("job.", lambda d: fill_from_dict(job_pb2.Job(), d)),
-    ("video.", lambda d: fill_from_dict(video_pb2.Video(), d)),
-    ("app.", lambda d: fill_from_dict(app_pb2.App(), d)),
-    ("import.", lambda d: fill_from_dict(import_pb2.Import(), d)),
+    ("output.", lambda d: decode_dict(job_pb2.JobOutput(), d)),
+    ("job.", lambda d: decode_dict(job_pb2.Job(), d)),
+    ("video.", lambda d: decode_dict(video_pb2.Video(), d)),
+    ("app.", lambda d: decode_dict(app_pb2.App(), d)),
+    ("import.", lambda d: decode_dict(import_pb2.Import(), d)),
 ]
 
 
@@ -138,9 +138,9 @@ _NOTIFICATION_EVENT_TYPES = frozenset({"app.spend_limit_warning", "app.spend_lim
 #: ``video.viewer.completed`` the ``ViewerProgress`` record, not a ``Video``
 #: snapshot. Checked before the prefix table.
 EXACT_TYPE_DECODERS: dict[str, Decoder] = {
-    "video.insights.ready": lambda d: fill_from_dict(subtitles_pb2.TranscriptInsights(), d),
-    "video.insights.failed": lambda d: fill_from_dict(subtitles_pb2.TranscriptInsights(), d),
-    "video.viewer.completed": lambda d: fill_from_dict(viewer_progress_pb2.ViewerProgress(), d),
+    "video.insights.ready": lambda d: decode_dict(subtitles_pb2.TranscriptInsights(), d),
+    "video.insights.failed": lambda d: decode_dict(subtitles_pb2.TranscriptInsights(), d),
+    "video.viewer.completed": lambda d: decode_dict(viewer_progress_pb2.ViewerProgress(), d),
 }
 
 

@@ -7,7 +7,13 @@ from typing import Any, cast
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import user_pb2
-from ._helpers import assign_pagination, fill_from_dict, first_page_offset, resolve_enum
+from ._helpers import (
+    assign_pagination,
+    fill_from_dict,
+    first_page_offset,
+    kwargs_options,
+    resolve_enum,
+)
 
 _SERVICE = "transcodely.v1.UserService"
 
@@ -21,9 +27,11 @@ class Users:
         req = user_pb2.GetMeRequest()
         return self._t.unary(_SERVICE, "GetMe", req, user_pb2.GetMeResponse(), opts).user
 
-    def update_me(self, **kwargs: Any) -> user_pb2.User:
+    def update_me(self, *, opts: CallOptions | None = None, **kwargs: Any) -> user_pb2.User:
         req = fill_from_dict(user_pb2.UpdateMeRequest(), kwargs)
-        return self._t.unary(_SERVICE, "UpdateMe", req, user_pb2.UpdateMeResponse()).user
+        return self._t.unary(
+            _SERVICE, "UpdateMe", req, user_pb2.UpdateMeResponse(), kwargs_options(opts)
+        ).user
 
     def get(self, id: str, opts: CallOptions | None = None) -> user_pb2.User:
         req = user_pb2.GetUserRequest(id=id)

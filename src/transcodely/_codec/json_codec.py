@@ -57,6 +57,18 @@ def expand_enum_value(value: str, enum_desc: EnumDescriptor) -> str:
     return value
 
 
+def is_repeated_field(field: Any) -> bool:
+    """Whether ``field`` is repeated, on every supported protobuf runtime.
+
+    ``FieldDescriptor.is_repeated`` exists from protobuf 6.31; before that only
+    ``label`` does, which newer runtimes deprecate.
+    """
+    repeated = getattr(field, "is_repeated", None)
+    if repeated is None:
+        return bool(field.label == FieldDescriptor.LABEL_REPEATED)
+    return bool(repeated)
+
+
 def transform_enums_in_dict(
     obj: Any,
     msg_desc: Any,
@@ -113,7 +125,7 @@ def _transform_field(
                     transform_enums_in_dict(item, value_field.message_type, mode=mode)
         return
 
-    if field.is_repeated:
+    if is_repeated_field(field):
         if not isinstance(v, list):
             return
         if field.type == FieldDescriptor.TYPE_ENUM:
@@ -186,6 +198,7 @@ __all__ = [
     "deserialize",
     "enum_prefix",
     "expand_enum_value",
+    "is_repeated_field",
     "serialize",
     "simplify_enum_value",
     "transform_enums_in_dict",

@@ -22,7 +22,7 @@ from typing import Any
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import playback_pb2
-from ._helpers import fill_from_dict
+from ._helpers import fill_from_dict, kwargs_options
 
 _SERVICE = "transcodely.v1.PlaybackSigningKeyService"
 
@@ -31,7 +31,9 @@ class PlaybackSigningKeys:
     def __init__(self, transport: Transport) -> None:
         self._t = transport
 
-    def create(self, **kwargs: Any) -> playback_pb2.CreatePlaybackSigningKeyResponse:
+    def create(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> playback_pb2.CreatePlaybackSigningKeyResponse:
         """Create a playback signing key. The secret is shown only in this response.
 
         Optional kwargs: ``name`` (up to 100 characters, e.g. ``"WordPress
@@ -50,7 +52,11 @@ class PlaybackSigningKeys:
         """
         req = fill_from_dict(playback_pb2.CreatePlaybackSigningKeyRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "Create", req, playback_pb2.CreatePlaybackSigningKeyResponse()
+            _SERVICE,
+            "Create",
+            req,
+            playback_pb2.CreatePlaybackSigningKeyResponse(),
+            kwargs_options(opts),
         )
 
     def list(

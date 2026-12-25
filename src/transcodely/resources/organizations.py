@@ -7,7 +7,7 @@ from typing import Any
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import organization_pb2
-from ._helpers import assign_pagination, fill_from_dict, first_page_offset
+from ._helpers import assign_pagination, fill_from_dict, first_page_offset, kwargs_options
 
 _SERVICE = "transcodely.v1.OrganizationService"
 
@@ -22,13 +22,16 @@ class Organizations:
         req = organization_pb2.CheckSlugRequest(slug=slug)
         return self._t.unary(_SERVICE, "CheckSlug", req, organization_pb2.CheckSlugResponse(), opts)
 
-    def create(self, **kwargs: Any) -> organization_pb2.Organization:
+    def create(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> organization_pb2.Organization:
         req = fill_from_dict(organization_pb2.CreateOrganizationRequest(), kwargs)
         return self._t.unary(
             _SERVICE,
             "Create",
             req,
             organization_pb2.CreateOrganizationResponse(),
+            kwargs_options(opts),
         ).organization
 
     def get(
@@ -44,13 +47,16 @@ class Organizations:
             opts,
         ).organization
 
-    def update(self, **kwargs: Any) -> organization_pb2.Organization:
+    def update(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> organization_pb2.Organization:
         req = fill_from_dict(organization_pb2.UpdateOrganizationRequest(), kwargs)
         return self._t.unary(
             _SERVICE,
             "Update",
             req,
             organization_pb2.UpdateOrganizationResponse(),
+            kwargs_options(opts),
         ).organization
 
     def list(

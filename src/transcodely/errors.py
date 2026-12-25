@@ -192,6 +192,48 @@ class UploadAlreadyCreatedError(UploadError):
         self.upload_id: str | None = upload_id
 
 
+class UploadIncompleteError(UploadError):
+    """:meth:`~transcodely.resources.uploads.Uploads.put_file` stored every byte, but
+    the call that completes the upload kept failing for a temporary reason.
+
+    Nothing was deleted, so the file need not be sent again. A little later,
+    finish it with ``client.videos.complete_multipart_upload(id=err.video_id,
+    upload_id=err.upload_id, parts=err.parts)``, or, when ``upload_id`` is
+    ``None``, with ``client.videos.complete_upload(id=err.video_id)``. Both are
+    safe to repeat. To drop the upload instead, delete the video.
+
+    The error is also an instance of the class the completion call failed with
+    (:class:`APIConnectionError`, :class:`APIError` or :class:`RateLimitError`),
+    which is its ``__cause__``.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        video_id: str,
+        upload_id: str | None = None,
+        parts: list[dict[str, Any]] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(message, **kwargs)
+        self.video_id: str = video_id
+        self.upload_id: str | None = upload_id
+        self.parts: list[dict[str, Any]] = parts or []
+
+
+class UploadIncompleteConnectionError(UploadIncompleteError, APIConnectionError):
+    """:class:`UploadIncompleteError` after a network failure."""
+
+
+class UploadIncompleteAPIError(UploadIncompleteError, APIError):
+    """:class:`UploadIncompleteError` after a 5xx."""
+
+
+class UploadIncompleteRateLimitError(UploadIncompleteError, RateLimitError):
+    """:class:`UploadIncompleteError` after a rate limit."""
+
+
 class VideoFailedError(TranscodelyError):
     """The video reached a status it will never leave for ``ready``.
 

@@ -29,7 +29,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "protobuf>=5.0",
+    "protobuf>=5.28.3",
     "httpx>=0.27",
     "typing-extensions>=4.10",
 ]

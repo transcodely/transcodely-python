@@ -34,7 +34,7 @@ from typing import Any, cast
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import import_pb2
-from ._helpers import assign_pagination, fill_from_dict, resolve_enum
+from ._helpers import assign_pagination, fill_from_dict, kwargs_options, resolve_enum
 
 _SERVICE = "transcodely.v1.ImportService"
 
@@ -48,7 +48,7 @@ class Imports:
     def __init__(self, transport: Transport) -> None:
         self._t = transport
 
-    def create(self, **kwargs: Any) -> import_pb2.Import:
+    def create(self, *, opts: CallOptions | None = None, **kwargs: Any) -> import_pb2.Import:
         """Create an import in ``"draft"`` with its first batch of items (1 to 1,000).
 
         Pass ``source`` (``{"type": "urls"}``) and ``items`` (dicts with ``url``
@@ -64,9 +64,13 @@ class Imports:
         ``invalid_argument`` (code ``invalid_input_url``), naming the item.
         """
         req = fill_from_dict(import_pb2.CreateImportRequest(), kwargs)
-        return _import_of(self._t.unary(_SERVICE, "Create", req, import_pb2.CreateImportResponse()))
+        return _import_of(
+            self._t.unary(
+                _SERVICE, "Create", req, import_pb2.CreateImportResponse(), kwargs_options(opts)
+            )
+        )
 
-    def add_items(self, **kwargs: Any) -> import_pb2.Import:
+    def add_items(self, *, opts: CallOptions | None = None, **kwargs: Any) -> import_pb2.Import:
         """Append items (1 to 1,000 per call) to a ``"draft"`` import.
 
         Pass ``id`` (the ``imp_...`` import) and ``items``, plus optional
@@ -76,7 +80,9 @@ class Imports:
         """
         req = fill_from_dict(import_pb2.AddImportItemsRequest(), kwargs)
         return _import_of(
-            self._t.unary(_SERVICE, "AddItems", req, import_pb2.AddImportItemsResponse())
+            self._t.unary(
+                _SERVICE, "AddItems", req, import_pb2.AddImportItemsResponse(), kwargs_options(opts)
+            )
         )
 
     def get(self, id: str, opts: CallOptions | None = None) -> import_pb2.Import:
@@ -139,7 +145,7 @@ class Imports:
             self._t.unary(_SERVICE, "Start", req, import_pb2.StartImportResponse(), opts)
         )
 
-    def update(self, **kwargs: Any) -> import_pb2.Import:
+    def update(self, *, opts: CallOptions | None = None, **kwargs: Any) -> import_pb2.Import:
         """Change an import's spend cap.
 
         Pass ``id`` and ``max_spend_eur``, plus optional ``app_id``. Allowed
@@ -149,7 +155,11 @@ class Imports:
         for the next item.
         """
         req = fill_from_dict(import_pb2.UpdateImportRequest(), kwargs)
-        return _import_of(self._t.unary(_SERVICE, "Update", req, import_pb2.UpdateImportResponse()))
+        return _import_of(
+            self._t.unary(
+                _SERVICE, "Update", req, import_pb2.UpdateImportResponse(), kwargs_options(opts)
+            )
+        )
 
     def pause(self, id: str, opts: CallOptions | None = None) -> import_pb2.Import:
         """Pause a ``"running"`` import (``pause_reason`` ``"manual"``).
@@ -188,7 +198,9 @@ class Imports:
 
     # ---- Source libraries (Vimeo): not available yet ------------------------
 
-    def preview(self, **kwargs: Any) -> import_pb2.ImportPreview:
+    def preview(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> import_pb2.ImportPreview:
         """Preview an import of a source library. **Not available yet.**
 
         Vimeo import is not available yet: the API refuses every request with
@@ -203,9 +215,13 @@ class Imports:
         token is write-only: never returned, never put in an error by this SDK.
         """
         req = fill_from_dict(import_pb2.PreviewImportRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Preview", req, import_pb2.PreviewImportResponse()).preview
+        return self._t.unary(
+            _SERVICE, "Preview", req, import_pb2.PreviewImportResponse(), kwargs_options(opts)
+        ).preview
 
-    def update_source_credentials(self, **kwargs: Any) -> import_pb2.Import:
+    def update_source_credentials(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> import_pb2.Import:
         """Replace an import's source credential. **Not available yet.**
 
         Vimeo import is not available yet; the API refuses this with
@@ -221,6 +237,7 @@ class Imports:
                 "UpdateSourceCredentials",
                 req,
                 import_pb2.UpdateImportSourceCredentialsResponse(),
+                kwargs_options(opts),
             )
         )
 

@@ -7,7 +7,13 @@ from typing import Any, cast
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import origin_pb2
-from ._helpers import assign_pagination, fill_from_dict, first_page_offset, resolve_enum
+from ._helpers import (
+    assign_pagination,
+    fill_from_dict,
+    first_page_offset,
+    kwargs_options,
+    resolve_enum,
+)
 
 _SERVICE = "transcodely.v1.OriginService"
 
@@ -16,9 +22,11 @@ class Origins:
     def __init__(self, transport: Transport) -> None:
         self._t = transport
 
-    def create(self, **kwargs: Any) -> origin_pb2.Origin:
+    def create(self, *, opts: CallOptions | None = None, **kwargs: Any) -> origin_pb2.Origin:
         req = fill_from_dict(origin_pb2.CreateOriginRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Create", req, origin_pb2.CreateOriginResponse()).origin
+        return self._t.unary(
+            _SERVICE, "Create", req, origin_pb2.CreateOriginResponse(), kwargs_options(opts)
+        ).origin
 
     def get(self, id: str, opts: CallOptions | None = None) -> origin_pb2.Origin:
         req = origin_pb2.GetOriginRequest(id=id)
@@ -86,13 +94,19 @@ class Origins:
 
         return Page(fetch, start_cursor=cursor)
 
-    def update(self, **kwargs: Any) -> origin_pb2.Origin:
+    def update(self, *, opts: CallOptions | None = None, **kwargs: Any) -> origin_pb2.Origin:
         req = fill_from_dict(origin_pb2.UpdateOriginRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Update", req, origin_pb2.UpdateOriginResponse()).origin
+        return self._t.unary(
+            _SERVICE, "Update", req, origin_pb2.UpdateOriginResponse(), kwargs_options(opts)
+        ).origin
 
-    def validate(self, **kwargs: Any) -> origin_pb2.ValidateOriginResponse:
+    def validate(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> origin_pb2.ValidateOriginResponse:
         req = fill_from_dict(origin_pb2.ValidateOriginRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Validate", req, origin_pb2.ValidateOriginResponse())
+        return self._t.unary(
+            _SERVICE, "Validate", req, origin_pb2.ValidateOriginResponse(), kwargs_options(opts)
+        )
 
     def archive(self, id: str, opts: CallOptions | None = None) -> origin_pb2.Origin:
         req = origin_pb2.ArchiveOriginRequest(id=id)
