@@ -1094,6 +1094,13 @@ client.jobs.cancel(
 )
 ```
 
+### Misspelled fields
+
+A field name or enum word the API does not have (`visiblity="private"`, `"quality": "premum"`)
+cannot be sent. The SDK leaves it out and emits a Python `UserWarning` naming it and, for an enum,
+the words that would work. To turn that into an error in your tests, run them with
+`python -W error::UserWarning`.
+
 ## Request IDs
 
 ```python
