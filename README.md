@@ -999,7 +999,7 @@ for event in client.jobs.watch(job.id):
     print(event.event, event.job.status, event.job.progress)
 ```
 
-The SDK auto-reconnects on transient network failures — Watch is read-only and re-emits a SNAPSHOT on every reconnect. HEARTBEAT events are filtered by default.
+The SDK reconnects by itself when the connection drops or goes silent, on a 5xx and on a rate limit. Watch is read-only and re-emits a SNAPSHOT on every reconnect. `max_reconnects=` (default 5) limits the failures in a row, not the length of the watch: every received event resets the count. Silence counts as a dead connection after the client's `timeout`, but never less than 30 seconds; `opts=CallOptions(timeout=...)` sets it exactly. Errors have the same classes as everywhere else (`NotFoundError` for a missing job, `AuthenticationError` for a revoked key, ...). HEARTBEAT events are filtered by default.
 
 ## Webhooks
 

@@ -30,7 +30,7 @@ from typing_extensions import Self
 from .._codec import json_codec
 from ..errors import RateLimitError, TranscodelyError
 from ..version import API_VERSION, DEFAULT_BASE_URL
-from .error_mapping import connection_error, map_http_error, sanitized_cause
+from .error_mapping import connection_error, map_http_error, map_stream_error, sanitized_cause
 from .headers import client_user_agent_json, new_idempotency_key, user_agent
 
 TReq = TypeVar("TReq", bound=Message)
@@ -51,6 +51,8 @@ class CallOptions:
 
     Attributes:
         timeout: Seconds this call may take, instead of the client's ``timeout``.
+            On a ``watch`` it is the longest silence before reconnecting (by
+            default the client's ``timeout``, at least 30 seconds).
         max_retries: Automatic retries for this call, instead of the client's.
         idempotency_key: Sent as the ``Idempotency-Key`` header on a write
             (ignored on reads). Without one the SDK generates a key per call and
@@ -113,6 +115,10 @@ def _is_write(method_name: str) -> bool:
     if method_name in _UNKEYED_WRITES:
         return False
     return any(method_name.startswith(p) for p in _WRITE_PREFIXES)
+
+
+# Least seconds of silence a stream is given before it counts as dead.
+_MIN_STREAM_READ_TIMEOUT = 30.0
 
 
 class Transport:
@@ -236,7 +242,7 @@ class Transport:
                 url,
                 content=body,
                 headers=headers,
-                timeout=opts.timeout if opts.timeout is not None else None,
+                timeout=self._stream_timeout(opts),
             ) as resp:
                 self._record_response(resp)
                 if not (200 <= resp.status_code < 300):
@@ -254,13 +260,12 @@ class Transport:
                             return
                         end = _try_json(payload)
                         if isinstance(end, dict) and end.get("error"):
-                            raise map_http_error(
-                                status=400,
-                                body=end["error"],
-                                headers=resp.headers,
-                            )
+                            raise map_stream_error(end, resp.headers)
                         return
                     yield json_codec.deserialize(payload, response_factory())
+            # A complete stream always says so. Without the end-stream frame the
+            # connection was cut, however cleanly the body closed.
+            failure = RuntimeError("the connection closed before the end-of-stream frame")
         except httpx.HTTPError as exc:
             # Keep only a sanitized copy (see _post).
             failure = sanitized_cause(exc)
@@ -269,6 +274,20 @@ class Transport:
             # chained as __context__.
             self._record_response(None)
             raise connection_error(failure)
+
+    def _stream_timeout(self, opts: CallOptions) -> httpx.Timeout | float | None:
+        """``timeout`` bounds connecting and each silence, never the whole stream.
+
+        The API sends a frame every few seconds, so a long silence means a dead
+        connection. The client's own timeout may be tuned for short unary
+        calls, so it never lowers the silence allowed on a stream.
+        """
+        if opts.timeout is not None:
+            return opts.timeout
+        if not isinstance(self.timeout, (int, float)):
+            # Built without a timeout, or with an httpx.Timeout: a deliberate choice.
+            return self.timeout
+        return httpx.Timeout(self.timeout, read=max(self.timeout, _MIN_STREAM_READ_TIMEOUT))
 
     # ---------- helpers ----------
 
@@ -345,7 +364,7 @@ class Transport:
                 return fn(attempt)
             except Exception as exc:
                 last_error = exc
-                if attempt > max_retries or not _is_retryable(exc):
+                if attempt > max_retries or not is_retryable(exc):
                     raise
                 _sleep_backoff(attempt, exc)
         if last_error is not None:
@@ -353,7 +372,7 @@ class Transport:
         raise RuntimeError("unreachable")
 
 
-def _is_retryable(exc: BaseException) -> bool:
+def is_retryable(exc: BaseException) -> bool:
     if not isinstance(exc, TranscodelyError):
         return False
     if isinstance(exc, RateLimitError):
@@ -365,9 +384,17 @@ def _is_retryable(exc: BaseException) -> bool:
     return exc.http_status is not None and exc.http_status >= 500
 
 
-def _sleep_backoff(attempt: int, exc: BaseException) -> None:
+def retry_after_seconds(exc: BaseException) -> float | None:
+    """The wait the API asked for (``Retry-After``), or ``None`` for our own backoff."""
     if isinstance(exc, RateLimitError) and exc.retry_after_ms is not None:
-        time.sleep(max(0.0, exc.retry_after_ms / 1000.0))
+        return max(0.0, exc.retry_after_ms / 1000.0)
+    return None
+
+
+def _sleep_backoff(attempt: int, exc: BaseException) -> None:
+    delay = retry_after_seconds(exc)
+    if delay is not None:
+        time.sleep(delay)
         return
     base = 0.25
     cap = 2.0

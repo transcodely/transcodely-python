@@ -234,7 +234,13 @@ class Jobs:
         max_reconnects: int = 5,
         opts: CallOptions | None = None,
     ) -> Generator[job_pb2.WatchJobResponse, None, None]:
-        """Stream live job state. Auto-reconnects + filters HEARTBEAT events by default."""
+        """Stream live job state until the job finishes.
+
+        HEARTBEAT events are filtered by default. A dropped or silent
+        connection, a 5xx and a rate limit are reconnected with backoff;
+        ``max_reconnects`` is how many failures in a row (without an event in
+        between) are tolerated before the error is raised.
+        """
 
         def factory() -> Generator[job_pb2.WatchJobResponse, None, None]:
             req = job_pb2.WatchJobRequest(id=id)

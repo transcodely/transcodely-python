@@ -86,6 +86,45 @@ def map_http_error(*, status: int, body: Any, headers: Mapping[str, str]) -> Tra
     return APIError(message, **kwargs)
 
 
+# Connect code -> HTTP status, as the API's unary responses use it. A stream
+# reports its errors inside an HTTP 200, so the status has to come from the code.
+_CONNECT_CODE_STATUS = {
+    "canceled": 499,
+    "invalid_argument": 400,
+    "deadline_exceeded": 504,
+    "not_found": 404,
+    "already_exists": 409,
+    "permission_denied": 403,
+    "resource_exhausted": 429,
+    "failed_precondition": 400,
+    "aborted": 409,
+    "out_of_range": 400,
+    "unimplemented": 501,
+    "unauthenticated": 401,
+    "unavailable": 503,
+}
+
+
+def map_stream_error(end: Mapping[str, Any], headers: Mapping[str, str]) -> TranscodelyError:
+    """Map the ``error`` of a Connect end-stream frame to a typed exception.
+
+    ``end`` is the frame's JSON payload. Its ``metadata`` carries what a unary
+    error sends as response headers (``error-code``, ``retry-after``), each as
+    a list of values. ``headers`` are the stream's own response headers.
+    """
+    merged = {str(k).lower(): str(v) for k, v in headers.items()}
+    metadata = end.get("metadata")
+    if isinstance(metadata, dict):
+        for name, values in metadata.items():
+            if isinstance(values, list) and values:
+                merged[str(name).lower()] = ", ".join(str(v) for v in values)
+    error = end["error"]
+    code = error.get("code") if isinstance(error, dict) else None
+    # internal, unknown, data_loss and any code this SDK does not know are 500.
+    status = _CONNECT_CODE_STATUS.get(code, 500) if isinstance(code, str) else 500
+    return map_http_error(status=status, body=error, headers=merged)
+
+
 # Headers that end in "-id" but are request/trace ids or belong to proxies and
 # CDNs in front of the API, never ids of what a replayed call created.
 _NOT_RESOURCE_ID_SUFFIXES = ("request-id", "trace-id", "ray-id")
