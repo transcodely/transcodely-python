@@ -349,8 +349,25 @@ upload, so that one can take a few seconds longer. Tune the transfer with `part_
 Failures with the bytes raise `UploadError` (`http_status` is set when the storage endpoint
 answered with an HTTP error); API refusals raise their usual error classes. If the response to
 the create call is lost and the SDK's retry finds the video already created,
-`UploadAlreadyCreatedError` carries its `video_id` (see [Idempotency](#idempotency)). Error
-messages never contain the presigned upload URLs.
+`UploadAlreadyCreatedError` carries its `video_id` (see [Idempotency](#idempotency)). If every
+byte is stored but completing the upload keeps failing for a temporary reason,
+`UploadIncompleteError` carries the ids to finish it later without sending the file again:
+
+```python
+from transcodely import UploadIncompleteError
+
+try:
+    video = client.uploads.put_file("talk.mp4")
+except UploadIncompleteError as err:
+    if err.upload_id is None:
+        video = client.videos.complete_upload(id=err.video_id).video
+    else:
+        video = client.videos.complete_multipart_upload(
+            id=err.video_id, upload_id=err.upload_id, parts=err.parts
+        ).video
+```
+
+Error messages never contain the presigned upload URLs.
 
 ### Wait until a video is ready
 

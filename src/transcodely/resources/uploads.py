@@ -12,6 +12,7 @@ cannot finish.
 from __future__ import annotations
 
 import functools
+import itertools
 import os
 import random
 import threading
@@ -20,19 +21,25 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
 from dataclasses import dataclass
 from datetime import datetime
-from typing import IO, Any, Union
+from typing import IO, Any, TypeVar, Union
 
 import httpx
 from google.protobuf import json_format
 from google.protobuf.message import Message
 
 from .._transport.error_mapping import sanitized_cause
-from .._transport.transport import Transport
+from .._transport.transport import Transport, is_retryable, retry_after_seconds
 from ..errors import (
+    APIConnectionError,
     IdempotentReplayError,
+    RateLimitError,
     TranscodelyError,
     UploadAlreadyCreatedError,
     UploadError,
+    UploadIncompleteAPIError,
+    UploadIncompleteConnectionError,
+    UploadIncompleteError,
+    UploadIncompleteRateLimitError,
 )
 from ..v1 import video_pb2
 from .videos import Videos
@@ -75,6 +82,8 @@ DEFAULT_RETRY_BASE_DELAY = 0.5
 DEFAULT_PART_TIMEOUT = 300.0
 
 _MAX_RETRY_DELAY = 10.0
+
+_Completed = TypeVar("_Completed", bound=Message)
 # Part numbers the API accepts in one GetUploadPartUrls call.
 _URL_BATCH_SIZE = 100
 
@@ -499,7 +508,8 @@ class Uploads:
                 10,000 parts would not cover the file. Default 25 MiB. A file
                 that fits in one part is sent as a single PUT.
             concurrency: Parts in flight at once. Default 4.
-            max_retries: Retries per part after the first attempt. Default 4.
+            max_retries: Retries per part, and of the call that completes the
+                upload, after the first attempt. Default 4.
                 Network failures, 5xx, 408 and 429 are retried; an expired part
                 URL (403) is re-signed and retried on the multipart path.
             retry_base_delay: First backoff step in seconds. Default 0.5.
@@ -521,6 +531,9 @@ class Uploads:
                 lost and the SDK's retry found the video already created; its
                 ``video_id`` (and ``upload_id``) name what exists, so you can
                 delete it or keep it. No bytes were sent.
+            UploadIncompleteError: Every byte is stored but completing the
+                upload kept failing for a temporary reason. Nothing is deleted;
+                its ``video_id``, ``upload_id`` and ``parts`` let you finish it.
             TranscodelyError: An API call was refused (billing, validation,
                 permissions); see the error classes.
         """
@@ -591,7 +604,9 @@ class Uploads:
         video_id, upload_url = self._open_single(meta)
         self._attempt(1, lambda: upload_url, None, body, src.content_type, retry, threading.Event())
         report(src.total_bytes, 1)
-        done = self._videos.complete_upload(id=video_id)
+        done = self._complete(
+            lambda: self._videos.complete_upload(id=video_id), retry, video_id=video_id
+        )
         if not done.HasField("video"):
             raise UploadError("CompleteUpload returned no video")
         return done.video
@@ -637,12 +652,22 @@ class Uploads:
                 src, urls, part_size, total_parts, concurrency, retry, report
             )
             parts = [{"part_number": n, "etag": etags[n]} for n in sorted(etags)]
-            done = self._videos.complete_multipart_upload(
-                id=video_id, upload_id=upload_id, parts=parts
+            done = self._complete(
+                lambda: self._videos.complete_multipart_upload(
+                    id=video_id, upload_id=upload_id, parts=parts
+                ),
+                retry,
+                video_id=video_id,
+                upload_id=upload_id,
+                parts=parts,
             )
             if not done.HasField("video"):
                 raise UploadError("CompleteMultipartUpload returned no video")
             return done.video
+        except UploadIncompleteError:
+            # Every part is stored and only the last call is missing: aborting
+            # would throw the whole transfer away.
+            raise
         except BaseException:
             # An incomplete multipart upload holds storage until something
             # aborts it, so always try. The complete call is inside this block
@@ -652,6 +677,31 @@ class Uploads:
             except TranscodelyError:
                 pass  # the original failure is the one to report
             raise
+
+    def _complete(
+        self,
+        call: Callable[[], _Completed],
+        retry: _RetryPolicy,
+        *,
+        video_id: str,
+        upload_id: str | None = None,
+        parts: list[dict[str, Any]] | None = None,
+    ) -> _Completed:
+        """Run a completion call, retried for longer than other API calls: it is
+        safe to repeat, and giving up on it wastes the whole transfer."""
+        for attempt in itertools.count():
+            try:
+                return call()
+            except TranscodelyError as exc:
+                if not is_retryable(exc):
+                    raise
+                if attempt >= retry.max_retries:
+                    raise _incomplete(exc, video_id, upload_id, parts) from exc
+                delay = retry_after_seconds(exc)
+            if delay is None:
+                delay = min(retry.delay(attempt), _MAX_RETRY_DELAY)
+            _backoff(threading.Event(), delay)
+        raise AssertionError("unreachable")
 
     def _open_multipart(
         self, meta: dict[str, Any], part_size: int, total_parts: int
@@ -788,8 +838,7 @@ class Uploads:
                 retryable = isinstance(exc, httpx.TransportError)
             if not retryable or attempt == retry.max_retries:
                 break
-            delay = retry.base_delay * (2**attempt) * (0.5 + random.random() * 0.5)
-            if _backoff(stop, min(delay, _MAX_RETRY_DELAY)):
+            if _backoff(stop, min(retry.delay(attempt), _MAX_RETRY_DELAY)):
                 raise _Stopped(f"part {part_number}: upload stopped")
 
         # Raised outside any except block, so nothing unsanitized is chained.
@@ -851,6 +900,34 @@ def _already_created(exc: IdempotentReplayError, *, multipart: bool) -> UploadAl
     )
 
 
+def _incomplete(
+    exc: TranscodelyError, video_id: str, upload_id: str | None, parts: list[dict[str, Any]] | None
+) -> UploadIncompleteError:
+    """The error for an upload whose bytes are stored but not completed. It keeps
+    the class and details of ``exc``, so handlers for either class match."""
+    details: dict[str, Any] = {}
+    cls: type[UploadIncompleteError] = UploadIncompleteAPIError
+    if isinstance(exc, APIConnectionError):
+        cls = UploadIncompleteConnectionError
+    elif isinstance(exc, RateLimitError):
+        cls = UploadIncompleteRateLimitError
+        details["retry_after_ms"] = exc.retry_after_ms
+    return cls(
+        f"every byte of video {video_id} was uploaded, but completing the upload failed: {exc} "
+        "(nothing was deleted; complete it later with the ids on this error)",
+        video_id=video_id,
+        upload_id=upload_id,
+        parts=parts,
+        code=exc.code,
+        type=exc.type,
+        errors=exc.errors,
+        http_status=exc.http_status,
+        request_id=exc.request_id,
+        raw=exc.raw,
+        **details,
+    )
+
+
 def _validate_numbers(
     *,
     size_bytes: int | None,
@@ -879,6 +956,10 @@ class _RetryPolicy:
     max_retries: int
     base_delay: float
     timeout: float | None
+
+    def delay(self, attempt: int) -> float:
+        """Jittered wait after failed attempt number ``attempt`` (from 0)."""
+        return float(self.base_delay * (2**attempt) * (0.5 + random.random() * 0.5))
 
 
 def _progress_reporter(
