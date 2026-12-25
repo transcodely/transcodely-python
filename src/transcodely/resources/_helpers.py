@@ -14,6 +14,7 @@ from google.protobuf.descriptor import Descriptor, EnumDescriptor
 from google.protobuf.message import Message
 
 from .._codec.json_codec import expand_enum_value, simplify_enum_value, transform_enums_in_dict
+from .._transport.transport import CallOptions
 
 _PACKAGE = __name__.split(".")[0]
 
@@ -47,6 +48,19 @@ def decode_dict(msg: Message, data: Mapping[str, Any]) -> Message:
     transform_enums_in_dict(payload, msg.DESCRIPTOR, mode="expand")
     json_format.ParseDict(payload, msg, ignore_unknown_fields=True)
     return msg
+
+
+def kwargs_options(opts: Any) -> CallOptions | None:
+    """``opts=`` of a method whose other arguments are request fields.
+
+    These methods once took any keyword and dropped the ones they did not know,
+    ``opts`` included, so something other than a :class:`CallOptions` keeps
+    being ignored there, with a warning.
+    """
+    if opts is None or isinstance(opts, CallOptions):
+        return opts
+    warn_caller(f"opts must be a CallOptions, got {type(opts).__name__}; it was ignored")
+    return None
 
 
 def warn_caller(message: str) -> None:

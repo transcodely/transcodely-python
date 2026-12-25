@@ -25,10 +25,11 @@ kwarg names on every resource method. Rules:
   (` ```python ` fences calling `client.<resource>.<method>(...)`); docs may also
   reference capabilities that shipped here first (docs kwargs are the target
   signature — the 2026-07 `jobs.create()` extension exists because docs led the SDK).
-- Watch the `opts=` split: fixed-signature methods (jobs, webhook_endpoints, health,
-  list/get) accept `opts=`; bare-`**kwargs` create/update methods (presets, origins,
-  organizations, api_keys, apps, videos) do NOT — keep docs examples consistent with
-  the signature that actually exists.
+- Every method that calls the API takes `opts=` and passes it to the transport; on the
+  `**kwargs` methods it is a keyword-only argument (`kwargs_options(opts)`).
+  `tests/test_write_options.py` fails for a new method that lacks or drops it.
+- A request field or enum word the SDK does not know is left out with a `UserWarning`
+  (`fill_from_dict`); data coming from the API is decoded silently (`decode_dict`).
 - Vendored proto comments flow into generated `.pyi` stubs and docs — when resyncing,
   take the api repo's comments verbatim (they are maintained as public documentation
   there).

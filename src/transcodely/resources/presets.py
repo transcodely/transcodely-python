@@ -7,7 +7,13 @@ from typing import Any
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import preset_pb2
-from ._helpers import assign_pagination, fill_from_dict, first_page_offset, resolve_enum
+from ._helpers import (
+    assign_pagination,
+    fill_from_dict,
+    first_page_offset,
+    kwargs_options,
+    resolve_enum,
+)
 
 _SERVICE = "transcodely.v1.PresetService"
 
@@ -16,9 +22,11 @@ class Presets:
     def __init__(self, transport: Transport) -> None:
         self._t = transport
 
-    def create(self, **kwargs: Any) -> preset_pb2.Preset:
+    def create(self, *, opts: CallOptions | None = None, **kwargs: Any) -> preset_pb2.Preset:
         req = fill_from_dict(preset_pb2.CreatePresetRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Create", req, preset_pb2.CreatePresetResponse()).preset
+        return self._t.unary(
+            _SERVICE, "Create", req, preset_pb2.CreatePresetResponse(), kwargs_options(opts)
+        ).preset
 
     def get(self, id: str, opts: CallOptions | None = None) -> preset_pb2.Preset:
         req = preset_pb2.GetPresetRequest(id=id)
@@ -87,14 +95,16 @@ class Presets:
 
         return Page(fetch, start_cursor=cursor)
 
-    def update(self, **kwargs: Any) -> preset_pb2.Preset:
+    def update(self, *, opts: CallOptions | None = None, **kwargs: Any) -> preset_pb2.Preset:
         req = fill_from_dict(preset_pb2.UpdatePresetRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Update", req, preset_pb2.UpdatePresetResponse()).preset
+        return self._t.unary(
+            _SERVICE, "Update", req, preset_pb2.UpdatePresetResponse(), kwargs_options(opts)
+        ).preset
 
-    def duplicate(self, **kwargs: Any) -> preset_pb2.Preset:
+    def duplicate(self, *, opts: CallOptions | None = None, **kwargs: Any) -> preset_pb2.Preset:
         req = fill_from_dict(preset_pb2.DuplicatePresetRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "Duplicate", req, preset_pb2.DuplicatePresetResponse()
+            _SERVICE, "Duplicate", req, preset_pb2.DuplicatePresetResponse(), kwargs_options(opts)
         ).preset
 
     def archive(self, id: str, opts: CallOptions | None = None) -> preset_pb2.Preset:

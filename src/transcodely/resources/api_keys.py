@@ -7,7 +7,7 @@ from typing import Any
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import api_key_pb2
-from ._helpers import assign_pagination, fill_from_dict, first_page_offset
+from ._helpers import assign_pagination, fill_from_dict, first_page_offset, kwargs_options
 
 _SERVICE = "transcodely.v1.APIKeyService"
 
@@ -16,7 +16,9 @@ class ApiKeys:
     def __init__(self, transport: Transport) -> None:
         self._t = transport
 
-    def create(self, **kwargs: Any) -> api_key_pb2.CreateAPIKeyResponse:
+    def create(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> api_key_pb2.CreateAPIKeyResponse:
         """Create a new key. The full secret is only present on this response — store it safely.
 
         Keys are created from the dashboard (a user session): a call
@@ -24,7 +26,9 @@ class ApiKeys:
         :class:`~transcodely.PermissionError`, so a leaked key cannot mint more.
         """
         req = fill_from_dict(api_key_pb2.CreateAPIKeyRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Create", req, api_key_pb2.CreateAPIKeyResponse())
+        return self._t.unary(
+            _SERVICE, "Create", req, api_key_pb2.CreateAPIKeyResponse(), kwargs_options(opts)
+        )
 
     def get(self, id: str, opts: CallOptions | None = None) -> api_key_pb2.APIKey:
         req = api_key_pb2.GetAPIKeyRequest(id=id)

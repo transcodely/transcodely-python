@@ -17,6 +17,7 @@ Wire format reference:
 from __future__ import annotations
 
 import random
+import re
 import struct
 import time
 from collections.abc import Callable, Generator, Iterable
@@ -55,7 +56,8 @@ class CallOptions:
             default the client's ``timeout``, at least 30 seconds).
         max_retries: Automatic retries for this call, instead of the client's.
         idempotency_key: Sent as the ``Idempotency-Key`` header on a write
-            (ignored on reads). Without one the SDK generates a key per call and
+            (ignored on reads). Without one the SDK generates a key per call
+            (except for a few writes that are safe to repeat) and
             reuses it across that call's automatic retries; set your own to make
             a retry from another process or after a restart safe too.
         api_version: ``Transcodely-Version`` for this call only.
@@ -80,41 +82,59 @@ class LogEvent:
     error: TranscodelyError | None = None
 
 
-_WRITE_PREFIXES = (
-    "Create",
-    "Update",
-    "Delete",
-    "Cancel",
-    "Confirm",
-    "Revoke",
-    "Archive",
-    "Enable",
-    # ImportService.AddItems / Start / Pause / Resume: retried on a 5xx, so they
-    # carry an Idempotency-Key (the API gates every non-read RPC on it). AddItems
-    # in particular would append its items twice without one.
-    "Add",
-    "Start",
-    "Pause",
-    "Resume",
-    # PlaybackSigningKeyService.Rotate (and WebhookEndpointService
-    # RotateWebhookSecret): a retried rotate after a lost response must be
-    # refused as a replay, never rotate a second time.
-    "Rotate",
+# First words of the RPCs that only read. Every other RPC, one with a verb added
+# later included, is a write: the API applies the same rule to Idempotency-Key.
+_READ_VERBS = frozenset(
+    {
+        "List",
+        "Get",
+        "Watch",
+        "Stream",
+        "Search",
+        "Count",
+        "Check",
+        "Retrieve",
+        "Preview",
+        "Summarize",
+        "Export",
+        "Test",
+    }
 )
 
+# Writes that get no automatic Idempotency-Key, because repeating them is
+# already safe and a key would make an automatic retry worse: after a lost
+# response the API refuses to replay an answer that carried a token or a signed
+# URL, and the caller would get a conflict instead of the result. A key the
+# caller sets is always sent.
+_UNKEYED_WRITES = frozenset(
+    {
+        "AbortMultipartUpload",
+        "CompleteMultipartUpload",
+        "CompleteTextTrackUpload",
+        "CompleteUpload",
+        "CreatePlaybackToken",
+        "SetDefaultCaptionStyle",
+        "Validate",
+    }
+)
 
-# Writes that are safe to repeat and carry no Idempotency-Key, so an automatic
-# retry after a lost response gets a fresh result instead of a replay
-# conflict. VideoService.CreatePlaybackToken mints a token that is never
-# stored; with a key the API would also keep the minted token in its
-# idempotency records.
-_UNKEYED_WRITES = frozenset({"CreatePlaybackToken"})
+_FIRST_WORD = re.compile(r"[A-Z][a-z0-9]*")
+
+
+def _is_read(method_name: str) -> bool:
+    word = _FIRST_WORD.match(method_name)
+    return word is not None and word[0] in _READ_VERBS
 
 
 def _is_write(method_name: str) -> bool:
-    if method_name in _UNKEYED_WRITES:
-        return False
-    return any(method_name.startswith(p) for p in _WRITE_PREFIXES)
+    """Whether every call of this RPC carries an Idempotency-Key."""
+    return not _is_read(method_name) and method_name not in _UNKEYED_WRITES
+
+
+def _idempotency_key(method_name: str, opts: CallOptions) -> str | None:
+    if opts.idempotency_key and not _is_read(method_name):
+        return opts.idempotency_key
+    return new_idempotency_key() if _is_write(method_name) else None
 
 
 # Least seconds of silence a stream is given before it counts as dead.
@@ -188,9 +208,7 @@ class Transport:
         opts = opts or CallOptions()
         url = f"{self.base_url}/{service_name}/{method_name}"
         body = json_codec.serialize(request)
-        idempotency_key = (
-            opts.idempotency_key or new_idempotency_key() if _is_write(method_name) else None
-        )
+        idempotency_key = _idempotency_key(method_name, opts)
 
         def attempt_call(attempt: int) -> TRes:
             headers = self._build_headers(opts, "application/json", idempotency_key)

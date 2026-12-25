@@ -972,10 +972,13 @@ none) means the API's default.
 
 ## Idempotency
 
-Every write carries an `Idempotency-Key` header. The SDK generates one per call and reuses
+Writes carry an `Idempotency-Key` header. The SDK generates one per call and reuses
 it across that call's automatic retries, so the API recognises a retry after a lost response
-instead of running the write again (keys are honoured for API-key requests, for 24 hours). To make a retry from another process or after a restart safe as well, pass
-your own key with `CallOptions`:
+instead of running the write again (keys are honoured for API-key requests, for 24 hours). A few
+writes are safe to repeat and get no key unless you pass one: the upload `complete_*` and `abort_*`
+calls, `set_default_caption_style`, `origins.validate` and `create_playback_token`. To make a retry
+from another process or after a restart safe as well, pass your own key with `CallOptions`, on any
+write method:
 
 ```python
 from transcodely import CallOptions
@@ -998,8 +1001,9 @@ What the API answers a retry with a key it has already seen:
   `resource_ids`.
 - **Same key with a different body or a different method:** `ConflictError`, a client bug.
 
-`jobs.create` also accepts `idempotency_key=` in the request body, which the API uses to
-de-duplicate jobs:
+`jobs.create` also takes `idempotency_key=`, sent in the request body, which the API uses to
+de-duplicate jobs without a time limit: a repeat returns the first job. A key given only in
+`CallOptions` is used there too:
 
 ```python
 client.jobs.create(
@@ -1093,8 +1097,8 @@ Transcodely(
 
 ### Per-call options
 
-Methods with a fixed signature (`jobs.*`, `get`/`list` methods, `webhook_endpoints.*`,
-`health`, ...) take `opts=CallOptions(...)` to override the client for one call:
+Every method that makes an API call (all except `uploads.put_file`) takes
+`opts=CallOptions(...)` to override the client for one call:
 
 ```python
 from transcodely import CallOptions

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Generator, Mapping, Sequence
 from datetime import datetime
 from typing import Any, cast
 
+from .._transport.headers import new_idempotency_key
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..streaming import watch
@@ -13,6 +15,18 @@ from ..v1 import job_pb2
 from ._helpers import assign_pagination, fill_from_dict, first_page_offset, resolve_enum
 
 _SERVICE = "transcodely.v1.JobService"
+
+# Longest ``idempotency_key`` the API accepts in a job request.
+_MAX_BODY_KEY_LENGTH = 128
+
+
+def _body_key(opts: CallOptions | None) -> str | None:
+    """The job's key for a caller who set one only in ``opts``: the same key, or
+    a fixed-length stand-in for one too long for the request field."""
+    key = opts.idempotency_key if opts is not None else None
+    if not key or len(key) <= _MAX_BODY_KEY_LENGTH:
+        return key
+    return "sha256_" + hashlib.sha256(key.encode()).hexdigest()
 
 
 class Jobs:
@@ -48,8 +62,17 @@ class Jobs:
         ``input_origin_id`` + ``input_path`` (origin mode), or ``input_video_id``
         (a hosted ``vid_`` video, e.g. to retro-caption it); the server rejects
         more than one. Pass a fully-built ``request=`` to bypass the convenience
-        kwargs entirely. ``idempotency_key`` is
-        auto-filled with a uuid4 when omitted. ``output_path_template`` overrides where
+        kwargs entirely.
+
+        ``idempotency_key`` names the job: a repeat with the same key and the
+        same arguments returns the first job. It defaults to the key in
+        ``opts``, else to a new uuid4. With ``request=`` it replaces the key the
+        request carries; when both are missing, the generated key is written to
+        your request object, so sending that same object again is a retry of the
+        same job. Pass a new ``idempotency_key`` (or clear the field) to reuse
+        one request object for another job.
+
+        ``output_path_template`` overrides where
         rendered outputs are written within the output origin (e.g.
         ``"videos/{job_id}/{output}"``). Set ``managed=True`` to write outputs to
         Transcodely-managed hosting storage and create a video record; managed apps do
@@ -100,10 +123,14 @@ class Jobs:
                 req.clip.CopyFrom(clip_msg)
         else:
             req = request
-        if not req.idempotency_key:
-            from .._transport.headers import new_idempotency_key
-
-            req.idempotency_key = idempotency_key or new_idempotency_key()
+            if idempotency_key and request.idempotency_key not in ("", idempotency_key):
+                # Leave the key the caller's object already carries alone.
+                req = job_pb2.CreateJobRequest()
+                req.CopyFrom(request)
+        if idempotency_key:
+            req.idempotency_key = idempotency_key
+        elif not req.idempotency_key:
+            req.idempotency_key = _body_key(opts) or new_idempotency_key()
         res = self._t.unary(_SERVICE, "Create", req, job_pb2.CreateJobResponse(), opts)
         return res.job
 

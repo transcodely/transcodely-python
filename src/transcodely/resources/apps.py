@@ -7,7 +7,7 @@ from typing import Any
 from .._transport.transport import CallOptions, Transport
 from ..pagination import Page, PageContents
 from ..v1 import app_pb2
-from ._helpers import assign_pagination, fill_from_dict
+from ._helpers import assign_pagination, fill_from_dict, kwargs_options
 
 _SERVICE = "transcodely.v1.AppService"
 
@@ -16,9 +16,11 @@ class Apps:
     def __init__(self, transport: Transport) -> None:
         self._t = transport
 
-    def create(self, **kwargs: Any) -> app_pb2.App:
+    def create(self, *, opts: CallOptions | None = None, **kwargs: Any) -> app_pb2.App:
         req = fill_from_dict(app_pb2.CreateAppRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Create", req, app_pb2.CreateAppResponse()).app
+        return self._t.unary(
+            _SERVICE, "Create", req, app_pb2.CreateAppResponse(), kwargs_options(opts)
+        ).app
 
     def get(self, id: str, opts: CallOptions | None = None) -> app_pb2.App:
         req = app_pb2.GetAppRequest(id=id)
@@ -45,9 +47,11 @@ class Apps:
         res = self._t.unary(_SERVICE, "Get", req, app_pb2.GetAppResponse(), opts)
         return res.effective_limits if res.HasField("effective_limits") else None
 
-    def update(self, **kwargs: Any) -> app_pb2.App:
+    def update(self, *, opts: CallOptions | None = None, **kwargs: Any) -> app_pb2.App:
         req = fill_from_dict(app_pb2.UpdateAppRequest(), kwargs)
-        return self._t.unary(_SERVICE, "Update", req, app_pb2.UpdateAppResponse()).app
+        return self._t.unary(
+            _SERVICE, "Update", req, app_pb2.UpdateAppResponse(), kwargs_options(opts)
+        ).app
 
     def list(
         self,
@@ -82,11 +86,17 @@ class Apps:
         req = app_pb2.ArchiveAppRequest(id=id)
         return self._t.unary(_SERVICE, "Archive", req, app_pb2.ArchiveAppResponse(), opts).app
 
-    def enable_hosting(self, **kwargs: Any) -> app_pb2.EnableHostingResponse:
+    def enable_hosting(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> app_pb2.EnableHostingResponse:
         req = fill_from_dict(app_pb2.EnableHostingRequest(), kwargs)
-        return self._t.unary(_SERVICE, "EnableHosting", req, app_pb2.EnableHostingResponse())
+        return self._t.unary(
+            _SERVICE, "EnableHosting", req, app_pb2.EnableHostingResponse(), kwargs_options(opts)
+        )
 
-    def update_hosting_config(self, **kwargs: Any) -> app_pb2.UpdateHostingConfigResponse:
+    def update_hosting_config(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> app_pb2.UpdateHostingConfigResponse:
         """Merge changes into an app's hosting configuration.
 
         Pass ``id`` and ``hosting_config`` (a dict of the fields to change).
@@ -103,7 +113,11 @@ class Apps:
         """
         req = fill_from_dict(app_pb2.UpdateHostingConfigRequest(), kwargs)
         return self._t.unary(
-            _SERVICE, "UpdateHostingConfig", req, app_pb2.UpdateHostingConfigResponse()
+            _SERVICE,
+            "UpdateHostingConfig",
+            req,
+            app_pb2.UpdateHostingConfigResponse(),
+            kwargs_options(opts),
         )
 
     def update_spend_limit(
