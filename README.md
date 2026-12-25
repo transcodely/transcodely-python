@@ -103,7 +103,7 @@ and read as unset.
 
 ## AI captions
 
-Add auto-generated captions to any output with a `generate` subtitle track. Leave `language` empty (or set `"auto"`) to auto-detect the spoken language, or pass an ISO 639-2 code to force one. A per-job fee is metered by source minute and surfaced on `job.fees`; produced captions appear on `job.subtitle_results` with `auto_generated=True`.
+Add auto-generated captions to any output with a `generate` subtitle track. Leave `language` empty (or set `"auto"`) to auto-detect the spoken language, or pass an ISO 639-2 code to force one. Captions are included for hosted videos (`managed=True` or `input_video_id`); a job that writes to your own bucket pays EUR 0.01 per source minute at list price. The fee line is listed on `job.fees` either way, at 0 when included, and produced captions appear on `job.subtitle_results` with `auto_generated=True`.
 
 ```python
 # Generate captions while transcoding a new source.
@@ -124,10 +124,13 @@ job = client.jobs.create(
     outputs=[{"subtitle_tracks": [{"operation": "generate"}]}],
 )
 
+for event in client.jobs.watch(job.id):  # ends when the job finishes
+    job = event.job
+
 for result in job.subtitle_results:
     print(result.language, result.auto_generated, result.url)
 for fee in job.fees:
-    print(fee.fee_type, fee.amount, fee.currency)  # "captions" 0.51 "eur"
+    print(fee.fee_type, fee.amount, fee.currency)  # "captions" 0.0 for a hosted video
 ```
 
 ## Transcripts and insights
@@ -150,8 +153,8 @@ client.jobs.create(
 
 # Hosted upload or URL ingest: pass auto_captions=True, auto_insights=True to
 # videos.create_upload / create_multipart_upload / create_from_url instead
-# (auto_insights requires auto_captions; EUR 0.05 per video + EUR 0.005 per
-# source minute on top of captions, at list price).
+# (auto_insights requires auto_captions, which are included with hosting;
+# insights cost EUR 0.05 per video + EUR 0.005 per source minute at list price).
 
 # On a hosted video each rendition carries a short-lived signed_url, re-issued on
 # every read, so fetch the video right before downloading.
@@ -183,7 +186,7 @@ A hosted video that already has AI captions can get insights without transcribin
 ```python
 # language= is needed only when the video has several AI caption tracks.
 ins = client.videos.generate_insights(id="vid_a1b2c3d4e5f6g7")
-print(ins.id, ins.status)  # ins_..., INSIGHTS_STATUS_PENDING
+print(ins.id, ins.status)  # ins_..., 1 (INSIGHTS_STATUS_PENDING)
 ```
 
 The entry also appears on `video.insights`. The `video.insights.ready` and `video.insights.failed` webhook events carry the entry itself as a `TranscriptInsights` in `event.data`.
@@ -200,7 +203,7 @@ highlights = client.videos.generate_highlights(
     config={"max_count": 3},
 )
 for h in highlights:
-    print(h.id, h.start_seconds, h.end_seconds, h.status)  # hl_..., VIDEO_HIGHLIGHT_STATUS_PENDING
+    print(h.id, h.start_seconds, h.end_seconds, h.status)  # hl_..., 1 (VIDEO_HIGHLIGHT_STATUS_PENDING)
 ```
 
 Or ask for them at upload time with `highlights={"enabled": True}` next to `auto_insights=True` (on `videos.create_upload`, `videos.create_from_url` and the multipart create). The clips appear on `video.highlights`; once one is ready it carries a `playback_url` and a `poster_url`. The `video.highlights.ready` and `video.highlights.failed` webhook events fire once the whole set has finished and carry the `Video` in `event.data`.
@@ -250,11 +253,11 @@ and appears on the invoice as "Retained source videos". Sources inside their
 retention window are free.
 
 ```python
-# At creation (also on videos.create_from_url and the multipart create).
-upload = client.videos.create_upload(filename="talk.mp4", source_pinned=True)
+# At creation (also on videos.create_from_url, create_upload and the multipart create).
+video = client.uploads.put_file("talk.mp4", source_pinned=True)
 
 # Or later.
-client.videos.update(id=upload.video.id, source_pinned=True)
+client.videos.update(id=video.id, source_pinned=True)
 ```
 
 While a source is stored you can download the original file. The link is a
@@ -440,8 +443,8 @@ client.videos.update(id=video.id, clear_expires_at=True)
 ### One-call ingest from a URL
 
 `create_from_url` skips the upload dance entirely: give it a publicly-reachable
-`http(s)` URL and the worker fetches it at transcode time. Requires an app with
-managed hosting enabled (`client.apps.enable_hosting(...)`).
+`http(s)` URL and the worker fetches it at transcode time. Managed
+hosting is turned on by the app's first upload or URL ingest.
 
 ```python
 video = client.videos.create_from_url(
@@ -611,7 +614,7 @@ summary = client.videos.summarize_viewer_progress(tag="course-101")
 print(summary.viewer_count, summary.viewers_completed_all)
 
 export = client.videos.create_progress_export(tag="course-101")  # CSV, built in the background
-export = client.videos.get_progress_export(export.id)            # poll until status is ready
+export = client.videos.get_progress_export(export.id)            # poll until status is 2 (PROGRESS_EXPORT_STATUS_READY)
 print(export.status, export.download_url)                        # link valid for one hour
 
 # Erasure request: delete every record of one viewer in the app.
@@ -757,7 +760,7 @@ created = client.ingest_rules.create(
         "min_bytes": 1024,  # ignore the zero-byte placeholder some clients write first
     },
     action={
-        "outputs": [{"preset": "web_1080p_standard"}],
+        "outputs": [{"preset": "hls_h264_1080p_standard"}],
         "managed": True,  # host and deliver the result; use output_origin_id for your own bucket
         "priority": "standard",
     },
@@ -781,8 +784,9 @@ for event in client.ingest_rules.list_events(rule_id=created.rule.id).auto_pagin
 ```
 
 A `skipped` event names why in `reason` — `filter_prefix`, `filter_suffix`,
-`filter_content_type`, `filter_size`, `bucket_mismatch`, `rule_disabled`, or
-`duplicate`. A `failed` one carries the API error code that refused the job,
+`filter_content_type`, `filter_size`, `bucket_mismatch`, `rule_disabled`,
+`duplicate`, or `reserved_object` (the test file Transcodely writes when it
+validates the origin). A `failed` one carries the API error code that refused the job,
 such as `limit_exceeded`. Narrow the log to either with the simplified status
 string: `list_events(status="skipped")`.
 
@@ -792,6 +796,8 @@ To give an object another pass — one that arrived while the rule was paused, o
 was refused while the account was over its cap — replay it:
 
 ```python
+from transcodely import StorageEventStatus
+
 replayed = client.ingest_rules.replay_event("sev_a1b2c3d4e5f6g7")
 print(replayed.id, "is back in", StorageEventStatus.Name(replayed.status))
 ```
@@ -1085,6 +1091,7 @@ The 27 event types are `job.created`, `job.succeeded`, `job.failed`, `job.cancel
 ```python
 Transcodely(
     api_key,                    # required
+    organization_id=None,       # org_..., needed by client.billing with a session token
     base_url=None,              # default: https://api.transcodely.com
     timeout=30.0,               # seconds
     max_retries=3,
