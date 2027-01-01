@@ -526,6 +526,36 @@ class GetUploadPartUrlsResponse(_message.Message):
     urls_expire_at: _timestamp_pb2.Timestamp
     def __init__(self, parts: _Optional[_Iterable[_Union[UploadPart, _Mapping]]] = ..., urls_expire_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
+class GetMultipartUploadRequest(_message.Message):
+    __slots__ = ("id", "upload_id")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    UPLOAD_ID_FIELD_NUMBER: _ClassVar[int]
+    id: str
+    upload_id: str
+    def __init__(self, id: _Optional[str] = ..., upload_id: _Optional[str] = ...) -> None: ...
+
+class GetMultipartUploadResponse(_message.Message):
+    __slots__ = ("upload_id", "total_parts", "size_bytes", "uploaded_parts")
+    UPLOAD_ID_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_PARTS_FIELD_NUMBER: _ClassVar[int]
+    SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    UPLOADED_PARTS_FIELD_NUMBER: _ClassVar[int]
+    upload_id: str
+    total_parts: int
+    size_bytes: int
+    uploaded_parts: _containers.RepeatedCompositeFieldContainer[UploadedPart]
+    def __init__(self, upload_id: _Optional[str] = ..., total_parts: _Optional[int] = ..., size_bytes: _Optional[int] = ..., uploaded_parts: _Optional[_Iterable[_Union[UploadedPart, _Mapping]]] = ...) -> None: ...
+
+class UploadedPart(_message.Message):
+    __slots__ = ("part_number", "etag", "size_bytes")
+    PART_NUMBER_FIELD_NUMBER: _ClassVar[int]
+    ETAG_FIELD_NUMBER: _ClassVar[int]
+    SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
+    part_number: int
+    etag: str
+    size_bytes: int
+    def __init__(self, part_number: _Optional[int] = ..., etag: _Optional[str] = ..., size_bytes: _Optional[int] = ...) -> None: ...
+
 class CompleteMultipartUploadRequest(_message.Message):
     __slots__ = ("id", "upload_id", "parts")
     ID_FIELD_NUMBER: _ClassVar[int]
