@@ -102,6 +102,24 @@ class Videos:
             kwargs_options(opts),
         )
 
+    def get_multipart_upload(
+        self, *, opts: CallOptions | None = None, **kwargs: Any
+    ) -> video_pb2.GetMultipartUploadResponse:
+        """An open multipart upload and the parts the storage bucket already holds.
+
+        Lets a client that lost its state upload only what is missing and then
+        complete. ``upload_id`` is optional; the response carries it. An upload
+        that is not open (completed, aborted or expired) raises ``NotFoundError``.
+        """
+        req = fill_from_dict(video_pb2.GetMultipartUploadRequest(), kwargs)
+        return self._t.unary(
+            _SERVICE,
+            "GetMultipartUpload",
+            req,
+            video_pb2.GetMultipartUploadResponse(),
+            kwargs_options(opts),
+        )
+
     def complete_multipart_upload(
         self, *, opts: CallOptions | None = None, **kwargs: Any
     ) -> video_pb2.CompleteMultipartUploadResponse:
